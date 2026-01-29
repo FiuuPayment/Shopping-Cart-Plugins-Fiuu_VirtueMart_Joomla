@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<extension version="2.5" type="plugin" group="vmpayment" method="upgrade">
+	<name>Fiuu - Leading Payment Gateway in Southeast Asia</name>
+	<creationDate>December 30 2014</creationDate>
+	<author>The Fiuu Development Team</author>
+	<authorUrl>http://fiuu.com</authorUrl>
+	<copyright>Copyright (C) 2011 - 2024 Fiuu Team. All rights reserved.</copyright>
+	<license>http://www.gnu.org/licenses/gpl-3.0.html GNU/GPL</license>
+	<version>3.0.2</version>
+	<description>Fiuu | The leading payment gateway in South East Asia Grow your business with Fiuu payment solutions &amp; free features: Physical Payment at 7-Eleven, Seamless Checkout, Tokenization, Loyalty Program and more</description>
+
+	<files>
+		<filename plugin="molpay">molpay.php</filename>
+		<folder>language</folder>
+	</files>
+
+	<vmconfig>
+		<fields name="params">
+			<fieldset name="basic" addfieldpath="/plugins/vmpayment/molpay/molpay/fields">
+				
+				<!-- Note: MOLPay production merchant setting -->
+				<field type="vmtitle" default="VMPAYMENT_MOLPAY_LIVE_PARAMS" level="level1"/>
+				<field name="molpay_merchantid" type="text" size="50" default="" label="VMPAYMENT_MOLPAY_LOGIN_ID" description="VMPAYMENT_MOLPAY_LOGIN_ID_DESC"/>
+				<field name="molpay_verifykey" type="text" size="70" default="" label="VMPAYMENT_MOLPAY_TRANSACTION_KEY" description="VMPAYMENT_MOLPAY_TRANSACTION_KEY_DESC"/>
+				<field name="molpay_extended_vcode" type="checkbox" value="1" default="0" label="VMPAYMENT_MOLPAY_EXTENDED_VCODE_KEY" description="VMPAYMENT_MOLPAY_EXTENDED_VCODE_KEY_DESC"/>
+				<field name="molpay_account_type" type="list" default="production" label="VMPAYMENT_MOLPAY_ACCOUNT_TYPE_KEY" description="VMPAYMENT_MOLPAY_ACCOUNT_TYPE_DESC">
+				  	<option value="production">Production</option>
+					<option value="sandbox">Sandbox</option>
+				</field>
+
+				<!-- Note: Shopping cart transaction status mapping -->
+				<field type="vmtitle" default="VMPAYMENT_MOLPAY_ORDER_STATUS_PARAMS" level="level1"/>
+				<field name="status_success" type="vmorderstate" scope="com_virtuemart" default="C" 
+					label="VMPAYMENT_MOLPAY_ORDERSTATUS_APPROVED" description="VMPAYMENT_MOLPAY_ORDERSTATUS_SUCCESS_DESC"/>
+				<field name="status_canceled" type="vmorderstate" scope="com_virtuemart" default="X"
+					label="VMPAYMENT_MOLPAY_ORDERSTATUS_DECLINED" description="VMPAYMENT_MOLPAY_ORDERSTATUS_INVALID_DESC"/>
+				<field name="status_pending" type="vmorderstate" scope="com_virtuemart" default="P"
+					label="VMPAYMENT_MOLPAY_ORDERSTATUS_HELD" description="VMPAYMENT_MOLPAY_ORDERSTATUS_HELD_DESC"/>
+
+				<!-- Note: Optional parameters -->
+				<field type="vmtitle" default="VMPAYMENT_MOLPAY_OPTION_PARAMS" level="level1"/>
+				<field name="countries" type="vmcountries" scope="com_virtuemart" default=""
+							 label="VMPAYMENT_MOLPAY_COUNTRIES_DESC" description="VMPAYMENT_MOLPAY_COUNTRIES_DESC"/>
+				<field name="min_amount" type="text" default="1.01" label="VMPAYMENT_MOLPAY_MIN_AMOUNT" description="VMPAYMENT_MOLPAY_MIN_AMOUNT_DESC"/>
+				<field name="max_amount" type="text" default="50000.00" label="VMPAYMENT_MOLPAY_MAX_AMOUNT" description="VMPAYMENT_MOLPAY_MAX_AMOUNT_DESC"/>
+
+			</fieldset>
+		</fields>
+	</vmconfig>
+
+</extension>
