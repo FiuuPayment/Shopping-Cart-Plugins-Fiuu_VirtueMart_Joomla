@@ -122,7 +122,7 @@ class plgVMPaymentMolpay extends vmPSPlugin
 		$country = $dbs->loadResult();
 		
 		//vcode
-		if ($method->molpay_extended_vcode == "1") {
+		if ($method->molpay_extended_vcode) {
 			$vcode = md5($totalInPaymentCurrency . $method->molpay_merchantid . $order['details']['BT']->order_number . $method->molpay_verifykey . $currency_code_3);
 		} else {
 			$vcode = md5($totalInPaymentCurrency . $method->molpay_merchantid . $order['details']['BT']->order_number . $method->molpay_verifykey);
