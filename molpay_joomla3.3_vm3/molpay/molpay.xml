@@ -12,6 +12,7 @@
 	<files>
 		<filename plugin="molpay">molpay.php</filename>
 		<folder>language</folder>
+		<folder>images</folder>
 	</files>
 
 	<vmconfig>
@@ -22,6 +23,7 @@
 				<field type="vmtitle" default="VMPAYMENT_MOLPAY_LIVE_PARAMS" level="level1"/>
 				<field name="molpay_merchantid" type="text" size="50" default="" label="VMPAYMENT_MOLPAY_LOGIN_ID" description="VMPAYMENT_MOLPAY_LOGIN_ID_DESC"/>
 				<field name="molpay_verifykey" type="text" size="70" default="" label="VMPAYMENT_MOLPAY_TRANSACTION_KEY" description="VMPAYMENT_MOLPAY_TRANSACTION_KEY_DESC"/>
+				<field name="molpay_secretkey" type="text" size="70" default="" label="Secret Key" description="Fiuu Secret Key, used to verify the payment response signature (skey)."/>
 				<field name="molpay_extended_vcode" type="checkbox" value="1" default="" label="VMPAYMENT_MOLPAY_EXTENDED_VCODE_KEY" description="VMPAYMENT_MOLPAY_EXTENDED_VCODE_KEY_DESC"/>
 				<field name="molpay_account_type" type="list" default="production" label="VMPAYMENT_MOLPAY_ACCOUNT_TYPE_KEY" description="VMPAYMENT_MOLPAY_ACCOUNT_TYPE_DESC">
 				  	<option value="production">Production</option>
