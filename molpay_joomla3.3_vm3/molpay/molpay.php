@@ -258,8 +258,8 @@ class plgVMPaymentMolpay extends vmPSPlugin
 		$key0 = md5( $tranID.$order_number.$status.$domain.$amount.$currency );
 		$key1 = md5( $paydate.$domain.$key0.$appcode.$vkey );
 
-		// Invalid signature: leave the order untouched
-		if ( $skey != $key1 )
+		// Invalid signature: leave the order untouched (strict, constant-time compare)
+		if ( !JCrypt::timingSafeCompare($key1, (string) $skey) )
 		{
 			$this->debugLog("Invalid skey for order " . $order_number, "plgVmOnPaymentResponseReceived", 'debug');
 			if ($virtuemart_paymentmethod_ids)
