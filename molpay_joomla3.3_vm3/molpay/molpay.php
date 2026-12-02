@@ -262,20 +262,22 @@ class plgVMPaymentMolpay extends vmPSPlugin
 		// Successful payment: paid amount and currency must match the order (Fiuu returns MYR as "RM")
 		if ( $status == "00" )
 		{
-			$query = 'SELECT ' . $this->_tablename . '.`payment_order_total`, ' . $this->_tablename . '.`payment_currency` FROM ' . $this->_tablename. " WHERE  `virtuemart_order_id`= " . (int) $virtuemart_order_id;
-			$db->setQuery($query);
-			$paymentRecord = $db->loadObject();
-			$orderCurrency = '';
-			if ($paymentRecord)
+			// The order's saved Fiuu payment record: expected total and currency ID
+			$order_payment_query = 'SELECT ' . $this->_tablename . '.`payment_order_total`, ' . $this->_tablename . '.`payment_currency` FROM ' . $this->_tablename. " WHERE  `virtuemart_order_id`= " . (int) $virtuemart_order_id;
+			$db->setQuery($order_payment_query);
+			$order_payment = $db->loadObject();
+			$order_currency_code = '';
+			if ($order_payment)
 			{
-				$q = 'SELECT `currency_code_3` FROM `#__virtuemart_currencies` WHERE `virtuemart_currency_id`="' . (int) $paymentRecord->payment_currency . '" ';
-				$db->setQuery($q);
-				$orderCurrency = strtoupper((string) $db->loadResult());
+				// 3-letter code (e.g. MYR) of the order's currency ID
+				$currency_code_query = 'SELECT `currency_code_3` FROM `#__virtuemart_currencies` WHERE `virtuemart_currency_id`="' . (int) $order_payment->payment_currency . '" ';
+				$db->setQuery($currency_code_query);
+				$order_currency_code = strtoupper((string) $db->loadResult());
 			}
 			$paidCurrency = strtoupper((string) $currency);
 			if ($paidCurrency == 'RM')
 				$paidCurrency = 'MYR';
-			if (!$paymentRecord || abs((float) $amount - (float) $paymentRecord->payment_order_total) >= 0.01 || $paidCurrency !== $orderCurrency)
+			if (!$order_payment || abs((float) $amount - (float) $order_payment->payment_order_total) >= 0.01 || $paidCurrency !== $order_currency_code)
 			{
 				$this->debugLog("Amount or currency mismatch for order " . $order_number . " (got " . $amount . " " . $currency . ")", "plgVmOnPaymentResponseReceived", 'debug');
 				if ($virtuemart_paymentmethod_ids)
@@ -529,18 +531,19 @@ class plgVMPaymentMolpay extends vmPSPlugin
 			return null;
 
 		$db = JFactory::getDBO();
-		$query = 'SELECT ' . $this->_tablename . '.`virtuemart_order_id`, ' . $this->_tablename . '.`virtuemart_paymentmethod_id` FROM ' . $this->_tablename. " WHERE  `order_number`= " . $db->quote($order_number);
+		// The Fiuu payment record for this order number: order ID and payment method
+		$order_payment_query = 'SELECT ' . $this->_tablename . '.`virtuemart_order_id`, ' . $this->_tablename . '.`virtuemart_paymentmethod_id` FROM ' . $this->_tablename. " WHERE  `order_number`= " . $db->quote($order_number);
 
-		$db->setQuery($query);
-		$paymentRecord = $db->loadObject();
-		if (!$paymentRecord || !$paymentRecord->virtuemart_order_id)
+		$db->setQuery($order_payment_query);
+		$order_payment = $db->loadObject();
+		if (!$order_payment || !$order_payment->virtuemart_order_id)
 		{
 			return null;
 		}
-		$virtuemart_order_id = $paymentRecord->virtuemart_order_id;
+		$virtuemart_order_id = $order_payment->virtuemart_order_id;
 
 		// Only a pending order can be cancelled
-		if (!($method = $this->getVmPluginMethod($paymentRecord->virtuemart_paymentmethod_id)))
+		if (!($method = $this->getVmPluginMethod($order_payment->virtuemart_paymentmethod_id)))
 			return null;
 		$modelOrder = VmModel::getModel('orders');
 		$order = $modelOrder->getOrder($virtuemart_order_id);
