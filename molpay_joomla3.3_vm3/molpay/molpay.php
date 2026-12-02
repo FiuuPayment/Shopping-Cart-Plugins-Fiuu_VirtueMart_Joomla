@@ -261,7 +261,7 @@ class plgVMPaymentMolpay extends vmPSPlugin
 		// Invalid signature: leave the order untouched
 		if ( $skey != $key1 )
 		{
-			$this->debugLog('Invalid skey for order ' . $order_number, 'plgVmOnPaymentResponseReceived', 'debug');
+			$this->debugLog("Invalid skey for order " . $order_number, "plgVmOnPaymentResponseReceived", 'debug');
 			if ($virtuemart_paymentmethod_ids)
 				echo "<div style='color:red'>Payment Failed. Please Make Payment Again!</div>";
 			return false;
@@ -276,18 +276,15 @@ class plgVMPaymentMolpay extends vmPSPlugin
 			return false;
 		$payment_name 			= $this->renderPluginName($method);
 
-		// Successful payment: the paid amount must match the order total.
-		// Currency is not string-compared here: Fiuu returns it in a different form
-		// (e.g. "RM" vs VirtueMart's "MYR"), and its integrity is already guaranteed
-		// by the signature, which includes the currency.
+		// Successful payment: paid amount must match the order total (currency is covered by the signature)
 		if ( $status == "00" )
 		{
-			$db->setQuery('SELECT `payment_order_total` FROM ' . $this->_tablename . ' WHERE `virtuemart_order_id` = ' . (int) $virtuemart_order_id);
+			$query = 'SELECT ' . $this->_tablename . '.`payment_order_total` FROM ' . $this->_tablename. " WHERE  `virtuemart_order_id`= " . (int) $virtuemart_order_id;
+			$db->setQuery($query);
 			$expectedTotal = $db->loadResult();
-			if ($expectedTotal === null
-				|| abs((float) $amount - (float) $expectedTotal) >= 0.01)
+			if ($expectedTotal === null || abs((float) $amount - (float) $expectedTotal) >= 0.01)
 			{
-				$this->debugLog('Amount mismatch for order ' . $order_number . ' (got ' . $amount . ', expected ' . $expectedTotal . ')', 'plgVmOnPaymentResponseReceived', 'debug');
+				$this->debugLog("Amount mismatch for order " . $order_number . " (got " . $amount . ", expected " . $expectedTotal . ")", "plgVmOnPaymentResponseReceived", 'debug');
 				if ($virtuemart_paymentmethod_ids)
 					echo "<div style='color:red'>Payment Failed. Please Make Payment Again!</div>";
 				return false;
