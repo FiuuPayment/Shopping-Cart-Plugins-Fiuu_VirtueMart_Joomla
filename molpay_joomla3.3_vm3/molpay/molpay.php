@@ -822,7 +822,18 @@ class plgVMPaymentMolpay extends vmPSPlugin
 	}
 	 */
 	function plgVmDeclarePluginParamsPaymentVM3( &$data) {
-		return $this->declarePluginParams('payment', $data);
+		$plugin_params_declared = $this->declarePluginParams('payment', $data);
+
+		// Warn secret key not set
+		if ($plugin_params_declared)
+		{
+			$saved_secret_key = '';
+			if (!empty($data->payment_params) && preg_match('/(^|\|)molpay_secretkey="([^"]*)"/', $data->payment_params, $secret_key_match))
+				$saved_secret_key = trim($secret_key_match[2]);
+			if ($saved_secret_key === '')
+				JFactory::getApplication()->enqueueMessage(JText::_('VMPAYMENT_MOLPAY_SECRET_KEY_MISSING'), 'warning');
+		}
+		return $plugin_params_declared;
 	}
 
 	function plgVmSetOnTablePluginParamsPayment($name, $id, &$table) {
