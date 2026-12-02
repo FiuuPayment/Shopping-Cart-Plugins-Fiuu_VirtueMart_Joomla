@@ -227,7 +227,7 @@ class plgVMPaymentMolpay extends vmPSPlugin
 		$payment_data['treq']	= '1';
 		// Return signature (skey) is signed by Fiuu with the Secret Key, not the Verify Key.
 		// Fall back to the Verify Key for older accounts that have no Secret Key set.
-		$vkey 			= ( isset($method->molpay_secretkey) && $method->molpay_secretkey !== '' ) ? $method->molpay_secretkey : $method->molpay_verifykey;
+		$signature_key 	= ( isset($method->molpay_secretkey) && $method->molpay_secretkey !== '' ) ? $method->molpay_secretkey : $method->molpay_verifykey;
 		$nbcb 			= ( isset($payment_data['nbcb']) ? $payment_data['nbcb'] : 0 );
 		$tranID 		= $payment_data['tranID'];
 		$status 		= $payment_data['status'];
@@ -236,17 +236,18 @@ class plgVMPaymentMolpay extends vmPSPlugin
 		$currency 		= $payment_data['currency'];
 		$appcode 		= $payment_data['appcode'];
 		$paydate 		= $payment_data['paydate'];
-		$skey 			= $payment_data['skey'];
+		$received_signature 	= $payment_data['skey']; // signature Fiuu sent
 
-		$key0 = md5( $tranID.$order_number.$status.$domain.$amount.$currency );
-		$key1 = md5( $paydate.$domain.$key0.$appcode.$vkey );
+		// Recreate Fiuu's signature from the payment details and the signature key
+		$payment_details_hash = md5( $tranID.$order_number.$status.$domain.$amount.$currency );
+		$expected_signature = md5( $paydate.$domain.$payment_details_hash.$appcode.$signature_key );
 
 		// Invalid signature: leave the order untouched (strict, constant-time compare)
-		if ( !JCrypt::timingSafeCompare($key1, (string) $skey) )
+		if ( !JCrypt::timingSafeCompare($expected_signature, (string) $received_signature) )
 		{
 			$this->debugLog("Invalid skey for order " . $order_number, "plgVmOnPaymentResponseReceived", 'debug');
 			if ($virtuemart_paymentmethod_ids)
-				echo "<div style='color:red'>Payment Failed. Please Make Payment Again!</div>";
+				echo "<div style='color:red'>Invalid payment signature. Please contact the store.</div>";
 			return false;
 		}
 
@@ -281,7 +282,7 @@ class plgVMPaymentMolpay extends vmPSPlugin
 			{
 				$this->debugLog("Amount or currency mismatch for order " . $order_number . " (got " . $amount . " " . $currency . ")", "plgVmOnPaymentResponseReceived", 'debug');
 				if ($virtuemart_paymentmethod_ids)
-					echo "<div style='color:red'>Payment Failed. Please Make Payment Again!</div>";
+					echo "<div style='color:red'>Invalid payment amount or currency. Please contact the store.</div>";
 				return false;
 			}
 		}
