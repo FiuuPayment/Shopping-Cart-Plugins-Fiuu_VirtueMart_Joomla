@@ -1,7 +1,7 @@
 <?php
 /**
  *
- * MOLPay payment plugin
+ * Fiuu payment plugin
  *
  * @author Fiuu Teams
  * @author Fiuu Teams
@@ -63,7 +63,7 @@ class plgVMPaymentMolpay extends vmPSPlugin
 
 	protected function getVmPluginCreateTableSQL() 
 	{
-		return $this->createTableSQL('Payment MOLPay Table');
+		return $this->createTableSQL('Payment Fiuu Table');
 	}
 
 	function getTableSQLFields() 
@@ -141,7 +141,7 @@ class plgVMPaymentMolpay extends vmPSPlugin
 		$dbs->setQuery($martquery);
 		$martname = $dbs->loadResult();
 		
-		//data need to send to molpay
+		//data need to send to Fiuu
 		$post_variables = Array(
 			'vcode' => $vcode,
 			'bill_name' => $address->first_name." ".$address->last_name,

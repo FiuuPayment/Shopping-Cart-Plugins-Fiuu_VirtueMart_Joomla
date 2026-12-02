@@ -19,7 +19,7 @@
 		<fields name="params">
 			<fieldset name="basic" addfieldpath="/plugins/vmpayment/molpay/molpay/fields">
 				
-				<!-- Note: MOLPay production merchant setting -->
+				<!-- Note: Fiuu production merchant setting -->
 				<field type="vmtitle" default="VMPAYMENT_MOLPAY_LIVE_PARAMS" level="level1"/>
 				<field name="molpay_merchantid" type="text" size="50" default="" label="VMPAYMENT_MOLPAY_LOGIN_ID" description="VMPAYMENT_MOLPAY_LOGIN_ID_DESC"/>
 				<field name="molpay_verifykey" type="text" size="70" default="" label="VMPAYMENT_MOLPAY_TRANSACTION_KEY" description="VMPAYMENT_MOLPAY_TRANSACTION_KEY_DESC"/>
