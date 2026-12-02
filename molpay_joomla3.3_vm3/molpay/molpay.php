@@ -275,10 +275,10 @@ class plgVMPaymentMolpay extends vmPSPlugin
 				$db->setQuery($currency_code_query);
 				$order_currency_code = strtoupper((string) $db->loadResult());
 			}
-			$paidCurrency = strtoupper((string) $currency);
-			if ($paidCurrency == 'RM')
-				$paidCurrency = 'MYR';
-			if (!$order_payment || abs((float) $amount - (float) $order_payment->payment_order_total) >= 0.01 || $paidCurrency !== $order_currency_code)
+			$paid_currency_code = strtoupper((string) $currency);
+			if ($paid_currency_code == 'RM')
+				$paid_currency_code = 'MYR';
+			if (!$order_payment || abs((float) $amount - (float) $order_payment->payment_order_total) >= 0.01 || $paid_currency_code !== $order_currency_code)
 			{
 				$this->debugLog("Amount or currency mismatch for order " . $order_number . " (got " . $amount . " " . $currency . ")", "plgVmOnPaymentResponseReceived", 'debug');
 				if ($virtuemart_paymentmethod_ids)
@@ -289,8 +289,8 @@ class plgVMPaymentMolpay extends vmPSPlugin
 
 		// Current order status: only a pending order may be cancelled or left pending by a response
 		$modelOrder 	= VmModel::getModel('orders');
-		$orderinfo 		= $modelOrder->getOrder($virtuemart_order_id);
-		$orderPending 	= !empty($orderinfo['details']['BT']) && $orderinfo['details']['BT']->order_status == $method->status_pending;
+		$order_details 		= $modelOrder->getOrder($virtuemart_order_id);
+		$order_is_pending 	= !empty($order_details['details']['BT']) && $order_details['details']['BT']->order_status == $method->status_pending;
 
 		// Acknowledge the verified return to Fiuu (IPN). Callbacks are acknowledged with CBTOKEN below.
 		if ($virtuemart_paymentmethod_ids && $nbcb != 1)
@@ -301,22 +301,23 @@ class plgVMPaymentMolpay extends vmPSPlugin
 			}
 			$ipn_data = $_POST;
 			$ipn_data['treq'] = '1';
+			$ipn_pairs = array();
 			foreach ($ipn_data as $k => $v) {
-			$postData[]= $k."=".$v;
+				$ipn_pairs[]= $k."=".$v;
 			}
-			$postdata = implode("&",$postData);
-			$url = $account_type_url . "/MOLPay/API/chkstat/returnipn.php";
-			$ch = curl_init();
-			curl_setopt($ch, CURLOPT_POST , 1 );
-			curl_setopt($ch, CURLOPT_POSTFIELDS , $postdata );
-			curl_setopt($ch, CURLOPT_URL , $url );
-			curl_setopt($ch, CURLOPT_HEADER , 1 );
-			curl_setopt($ch, CURLINFO_HEADER_OUT , TRUE );
-			curl_setopt($ch, CURLOPT_RETURNTRANSFER , 1 );
-			curl_setopt($ch, CURLOPT_SSL_VERIFYPEER , FALSE);
-			curl_setopt($ch, CURLOPT_SSLVERSION , CURL_SSLVERSION_TLSv1 );
-			$result = curl_exec( $ch );
-			curl_close( $ch );
+			$ipn_body = implode("&",$ipn_pairs);
+			$ipn_url = $account_type_url . "/MOLPay/API/chkstat/returnipn.php";
+			$ipn_request = curl_init();
+			curl_setopt($ipn_request, CURLOPT_POST , 1 );
+			curl_setopt($ipn_request, CURLOPT_POSTFIELDS , $ipn_body );
+			curl_setopt($ipn_request, CURLOPT_URL , $ipn_url );
+			curl_setopt($ipn_request, CURLOPT_HEADER , 1 );
+			curl_setopt($ipn_request, CURLINFO_HEADER_OUT , TRUE );
+			curl_setopt($ipn_request, CURLOPT_RETURNTRANSFER , 1 );
+			curl_setopt($ipn_request, CURLOPT_SSL_VERIFYPEER , FALSE);
+			curl_setopt($ipn_request, CURLOPT_SSLVERSION , CURL_SSLVERSION_TLSv1 );
+			$ipn_response = curl_exec( $ipn_request );
+			curl_close( $ipn_request );
 		}
 
 		//normal return
@@ -386,7 +387,7 @@ class plgVMPaymentMolpay extends vmPSPlugin
 				$html = "<div>Payment is pending. Your order will be updated once the payment is confirmed.</div>";
 				return $html;
 			}
-			else if (!$orderPending)
+			else if (!$order_is_pending)
 			{
 				// Order is no longer pending (e.g. already confirmed): do not cancel it
 				$this->debugLog("Order " . $order_number . " not pending, status " . $status . " ignored", "plgVmOnPaymentResponseReceived", 'debug');
@@ -476,7 +477,7 @@ class plgVMPaymentMolpay extends vmPSPlugin
 				// Pending payment: keep the order pending until Fiuu sends the final status
 				$this->debugLog("Order " . $order_number . " pending (status 22)", "plgVmOnPaymentResponseReceived", 'debug');
 			}
-			else if (!$orderPending)
+			else if (!$order_is_pending)
 			{
 				// Order is no longer pending (e.g. already confirmed): do not cancel it
 				$this->debugLog("Order " . $order_number . " not pending, status " . $status . " ignored", "plgVmOnPaymentResponseReceived", 'debug');
@@ -825,7 +826,7 @@ class plgVMPaymentMolpay extends vmPSPlugin
 	function plgVmDeclarePluginParamsPaymentVM3( &$data) {
 		$plugin_params_declared = $this->declarePluginParams('payment', $data);
 
-		// Warn secret key not set
+		// Warn when the Secret Key is not set
 		if ($plugin_params_declared)
 		{
 			$saved_secret_key = '';
