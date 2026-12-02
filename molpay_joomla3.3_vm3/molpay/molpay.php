@@ -237,24 +237,7 @@ class plgVMPaymentMolpay extends vmPSPlugin
 		$appcode 		= $payment_data['appcode'];
 		$paydate 		= $payment_data['paydate'];
 		$skey 			= $payment_data['skey'];
-		
-		foreach ($_POST as $k => $v) {
-		$postData[]= $k."=".$v;
-		}
-		$postdata = implode("&",$postData);
-		$url = "https://www.onlinepayment.com.my/MOLPay/API/chkstat/returnipn.php";
-		$ch = curl_init();
-		curl_setopt($ch, CURLOPT_POST , 1 );
-		curl_setopt($ch, CURLOPT_POSTFIELDS , $postdata );
-		curl_setopt($ch, CURLOPT_URL , $url );
-		curl_setopt($ch, CURLOPT_HEADER , 1 );
-		curl_setopt($ch, CURLINFO_HEADER_OUT , TRUE );
-		curl_setopt($ch, CURLOPT_RETURNTRANSFER , 1 );
-		curl_setopt($ch, CURLOPT_SSL_VERIFYPEER , FALSE);
-		curl_setopt($ch, CURLOPT_SSLVERSION , CURL_SSLVERSION_TLSv1 );
-		$result = curl_exec( $ch );
-		curl_close( $ch );
-		
+
 		$key0 = md5( $tranID.$order_number.$status.$domain.$amount.$currency );
 		$key1 = md5( $paydate.$domain.$key0.$appcode.$vkey );
 
@@ -276,19 +259,61 @@ class plgVMPaymentMolpay extends vmPSPlugin
 			return false;
 		$payment_name 			= $this->renderPluginName($method);
 
-		// Successful payment: paid amount must match the order total (currency is covered by the signature)
+		// Successful payment: paid amount and currency must match the order (Fiuu returns MYR as "RM")
 		if ( $status == "00" )
 		{
-			$query = 'SELECT ' . $this->_tablename . '.`payment_order_total` FROM ' . $this->_tablename. " WHERE  `virtuemart_order_id`= " . (int) $virtuemart_order_id;
+			$query = 'SELECT ' . $this->_tablename . '.`payment_order_total`, ' . $this->_tablename . '.`payment_currency` FROM ' . $this->_tablename. " WHERE  `virtuemart_order_id`= " . (int) $virtuemart_order_id;
 			$db->setQuery($query);
-			$expectedTotal = $db->loadResult();
-			if ($expectedTotal === null || abs((float) $amount - (float) $expectedTotal) >= 0.01)
+			$paymentRecord = $db->loadObject();
+			$orderCurrency = '';
+			if ($paymentRecord)
 			{
-				$this->debugLog("Amount mismatch for order " . $order_number . " (got " . $amount . ", expected " . $expectedTotal . ")", "plgVmOnPaymentResponseReceived", 'debug');
+				$q = 'SELECT `currency_code_3` FROM `#__virtuemart_currencies` WHERE `virtuemart_currency_id`="' . (int) $paymentRecord->payment_currency . '" ';
+				$db->setQuery($q);
+				$orderCurrency = strtoupper((string) $db->loadResult());
+			}
+			$paidCurrency = strtoupper((string) $currency);
+			if ($paidCurrency == 'RM')
+				$paidCurrency = 'MYR';
+			if (!$paymentRecord || abs((float) $amount - (float) $paymentRecord->payment_order_total) >= 0.01 || $paidCurrency !== $orderCurrency)
+			{
+				$this->debugLog("Amount or currency mismatch for order " . $order_number . " (got " . $amount . " " . $currency . ")", "plgVmOnPaymentResponseReceived", 'debug');
 				if ($virtuemart_paymentmethod_ids)
 					echo "<div style='color:red'>Payment Failed. Please Make Payment Again!</div>";
 				return false;
 			}
+		}
+
+		// Current order status: only a pending order may be cancelled or left pending by a response
+		$modelOrder 	= VmModel::getModel('orders');
+		$orderinfo 		= $modelOrder->getOrder($virtuemart_order_id);
+		$orderPending 	= !empty($orderinfo['details']['BT']) && $orderinfo['details']['BT']->order_status == $method->status_pending;
+
+		// Acknowledge the verified return to Fiuu (IPN). Callbacks are acknowledged with CBTOKEN below.
+		if ($virtuemart_paymentmethod_ids && $nbcb != 1)
+		{
+			$account_type_url = "https://pay.fiuu.com";
+			if ($method->molpay_account_type == 'sandbox') {
+				$account_type_url = "https://sandbox-payment.fiuu.com";
+			}
+			$ipn_data = $_POST;
+			$ipn_data['treq'] = '1';
+			foreach ($ipn_data as $k => $v) {
+			$postData[]= $k."=".$v;
+			}
+			$postdata = implode("&",$postData);
+			$url = $account_type_url . "/MOLPay/API/chkstat/returnipn.php";
+			$ch = curl_init();
+			curl_setopt($ch, CURLOPT_POST , 1 );
+			curl_setopt($ch, CURLOPT_POSTFIELDS , $postdata );
+			curl_setopt($ch, CURLOPT_URL , $url );
+			curl_setopt($ch, CURLOPT_HEADER , 1 );
+			curl_setopt($ch, CURLINFO_HEADER_OUT , TRUE );
+			curl_setopt($ch, CURLOPT_RETURNTRANSFER , 1 );
+			curl_setopt($ch, CURLOPT_SSL_VERIFYPEER , FALSE);
+			curl_setopt($ch, CURLOPT_SSLVERSION , CURL_SSLVERSION_TLSv1 );
+			$result = curl_exec( $ch );
+			curl_close( $ch );
 		}
 
 		//normal return
@@ -347,9 +372,25 @@ class plgVMPaymentMolpay extends vmPSPlugin
 			
 				return $html;
 			}
+			else if ( $status == "22" )
+			{
+				// Pending payment (e.g. pay later): keep the order pending; the callback confirms it later
+				if (!class_exists('VirtueMartCart'))
+					require(JPATH_VM_SITE . DS . 'helpers' . DS . 'cart.php');
+				$cart = VirtueMartCart::getCart();
+				$cart->emptyCart();
+
+				$html = "<div>Payment is pending. Your order will be updated once the payment is confirmed.</div>";
+				return $html;
+			}
+			else if (!$orderPending)
+			{
+				// Order is no longer pending (e.g. already confirmed): do not cancel it
+				$this->debugLog("Order " . $order_number . " not pending, status " . $status . " ignored", "plgVmOnPaymentResponseReceived", 'debug');
+			}
 			else
 			{
-				echo "<div style='color:red'>Payment Failed. Please Make Payment Again!</div>";	
+				echo "<div style='color:red'>Payment Failed. Please Make Payment Again!</div>";
 						
 				if (!class_exists('VirtueMartModelOrders'))
 					require( JPATH_VM_ADMINISTRATOR . DS . 'models' . DS . 'orders.php' );
@@ -426,6 +467,16 @@ class plgVMPaymentMolpay extends vmPSPlugin
 
 				$modelOrder->updateStatusForOneOrder($virtuemart_order_id, $orders);
 				$cart->emptyCart();
+			}
+			else if ( $status == "22" )
+			{
+				// Pending payment: keep the order pending until Fiuu sends the final status
+				$this->debugLog("Order " . $order_number . " pending (status 22)", "plgVmOnPaymentResponseReceived", 'debug');
+			}
+			else if (!$orderPending)
+			{
+				// Order is no longer pending (e.g. already confirmed): do not cancel it
+				$this->debugLog("Order " . $order_number . " not pending, status " . $status . " ignored", "plgVmOnPaymentResponseReceived", 'debug');
 			}
 			else
 			{
