@@ -254,6 +254,16 @@ class plgVMPaymentMolpay extends vmPSPlugin {
 			return false;
 		}
 
+		// Response domain must match the configured merchant ID
+		if ((string) $domain !== trim($method->molpay_merchantid)) {
+			$this->debugLog("Merchant ID mismatch for order " . $order_number, "plgVmOnPaymentResponseReceived", 'debug');
+			if ($virtuemart_paymentmethod_ids) {
+				echo "<div style='color:red'>Invalid payment response. Please contact the store.</div>";
+			}
+
+			return false;
+		}
+
 		if (!class_exists('VirtueMartCart')) {
 			require(JPATH_VM_SITE . DS . 'helpers' . DS . 'cart.php');
 		}
