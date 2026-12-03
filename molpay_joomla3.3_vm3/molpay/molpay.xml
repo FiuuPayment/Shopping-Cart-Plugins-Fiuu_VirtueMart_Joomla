@@ -17,7 +17,7 @@
 
 	<vmconfig>
 		<fields name="params">
-			<fieldset name="basic" addfieldpath="/plugins/vmpayment/molpay/molpay/fields">
+			<fieldset name="basic">
 				
 				<!-- Note: Fiuu production merchant setting -->
 				<field type="vmtitle" default="VMPAYMENT_MOLPAY_LIVE_PARAMS" level="level1"/>
