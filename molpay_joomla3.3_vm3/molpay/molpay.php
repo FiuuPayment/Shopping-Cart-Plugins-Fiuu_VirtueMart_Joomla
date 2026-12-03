@@ -418,12 +418,7 @@ class plgVMPaymentMolpay extends vmPSPlugin {
 				$modelOrder->updateStatusForOneOrder($virtuemart_order_id, $orders, true);
 				$cart->emptyCart();
 
-				$html = '<table width="50%">' . "\n";
-				$html .= '<tr><td width="25%">Payment Name</td><td width="25%">' . $payment_name . '</td></tr>';
-				$html .= '<tr><td>Order Number</td><td>' . $order_number . '</td></tr>';
-				$html .= '<tr><td>Amount</td><td>' . $currency . ' ' . $amount . '</td></tr>';
-				$html .= '</table>' . "\n";
-
+				$html = $this->getSuccessHtml($payment_name, $order_number, $currency, $amount);
 				return $html;
 			} else if ($status == "22") {
 				// Pending payment (e.g. pay later): keep the order pending; the callback confirms it later
@@ -570,6 +565,19 @@ class plgVMPaymentMolpay extends vmPSPlugin {
 		}
 	}
 
+	/**
+	 * Payment summary for a successful payment.
+	 * $payment_name is HTML from VirtueMart; the response values are escaped.
+	 */
+	private function getSuccessHtml($payment_name, $order_number, $currency, $amount) {
+		$html = '<table width="50%">' . "\n";
+		$html .= '<tr><td width="25%">Payment Name</td><td width="25%">' . $payment_name . '</td></tr>';
+		$html .= '<tr><td>Order Number</td><td>' . htmlspecialchars($order_number) . '</td></tr>';
+		$html .= '<tr><td>Amount</td><td>' . htmlspecialchars($currency . ' ' . $amount) . '</td></tr>';
+		$html .= '</table>' . "\n";
+		return $html;
+	}
+
 	function plgVmOnUserPaymentCancel() {
 		if (!class_exists('VirtueMartModelOrders')) {
 			require(JPATH_VM_ADMINISTRATOR . DS . 'models' . DS . 'orders.php');
@@ -639,8 +647,8 @@ class plgVMPaymentMolpay extends vmPSPlugin {
 		$html = '<table class="adminlist">' . "\n";
 		$html .= $this->getHtmlHeaderBE();
 		$html .= '<tr><td width="50%">Payment Name:</td><td>'.$paymentTable->payment_name.'</td></tr>';
-		$html .= '<tr><td width="50%">Transaction ID:</td><td>'.$paymentTable->molpay_response_transaction_id.'</td></tr>';
-		$html .= '<tr><td width="50%" valign=top>Response RAW:</td><td>'.str_replace("|","<br />",$paymentTable->molpayresponse_raw).'</td></tr>';
+		$html .= '<tr><td width="50%">Transaction ID:</td><td>'.htmlspecialchars($paymentTable->molpay_response_transaction_id).'</td></tr>';
+		$html .= '<tr><td width="50%" valign=top>Response RAW:</td><td>'.str_replace("|","<br />",htmlspecialchars($paymentTable->molpayresponse_raw)).'</td></tr>';
 		$html .= '</table>' . "\n";
 		return $html;
 	}
