@@ -164,6 +164,17 @@ class plgVMPaymentMolpay extends vmPSPlugin {
 		$this->debugLog("before store", "plgVmConfirmedOrder", 'debug');
 		$this->storePSPluginInternalData($dbValues);
 
+		// Set the order to this method's Pending status if it has a different status
+		$pending_status = $this->getPendingStatus($method);
+		if ($order['details']['BT']->order_status != $pending_status) {
+			$pending_order = array();
+			$pending_order['order_status'] = $pending_status;
+			$pending_order['virtuemart_order_id'] = $order['details']['BT']->virtuemart_order_id;
+			$pending_order['customer_notified'] = 0;
+			$pending_order['comments'] = '';
+			VmModel::getModel('orders')->updateStatusForOneOrder($order['details']['BT']->virtuemart_order_id, $pending_order, true);
+		}
+
 		// Remember the order in the buyer's session, so only this buyer can cancel it
 		JFactory::getSession()->set('order_number', $order['details']['BT']->order_number, 'vmpayment_molpay');
 
@@ -181,7 +192,14 @@ class plgVMPaymentMolpay extends vmPSPlugin {
 		$html .= ' </script>';
 
 		// 	2 = don't delete the cart, don't send email and don't redirect
-		return $this->processConfirmedOrderPaymentResponse(2, $cart, $order, $html, $new_status);
+		return $this->processConfirmedOrderPaymentResponse(2, $cart, $order, $html, $dbValues['payment_name'], $new_status);
+	}
+
+	/**
+	 * Pending status configured for this method; VirtueMart's Pending (P) if not set
+	 */
+	private function getPendingStatus($method) {
+		return (isset($method->status_pending) && $method->status_pending !== '') ? $method->status_pending : 'P';
 	}
 
 	function plgVmgetPaymentCurrency($virtuemart_paymentmethod_id, &$paymentCurrencyId) {
@@ -315,7 +333,7 @@ class plgVMPaymentMolpay extends vmPSPlugin {
 		// Current order status: only a pending order may be cancelled or left pending by a response
 		$modelOrder = VmModel::getModel('orders');
 		$order_details = $modelOrder->getOrder($virtuemart_order_id);
-		$order_is_pending = !empty($order_details['details']['BT']) && $order_details['details']['BT']->order_status == $method->status_pending;
+		$order_is_pending = !empty($order_details['details']['BT']) && $order_details['details']['BT']->order_status == $this->getPendingStatus($method);
 
 		// Acknowledge the verified return to Fiuu (IPN). Callbacks are acknowledged with CBTOKEN below.
 		if ($virtuemart_paymentmethod_ids && $nbcb != 1) {
@@ -587,7 +605,7 @@ class plgVMPaymentMolpay extends vmPSPlugin {
 
 		$modelOrder = VmModel::getModel('orders');
 		$order = $modelOrder->getOrder($virtuemart_order_id);
-		if (empty($order['details']['BT']) || $order['details']['BT']->order_status != $method->status_pending) {
+		if (empty($order['details']['BT']) || $order['details']['BT']->order_status != $this->getPendingStatus($method)) {
 			return null;
 		}
 
