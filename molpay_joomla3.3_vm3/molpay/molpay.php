@@ -610,7 +610,8 @@ class plgVMPaymentMolpay extends vmPSPlugin {
 			$cost_percent_total = $method->cost_percent_total;
 		}
 
-		return ($method->cost_per_transaction + ($cart_prices['salesPrice'] * $cost_percent_total * 0.01));
+		// Empty fee settings count as 0 (PHP 8 throws a TypeError on arithmetic with an empty string)
+		return ((float) $method->cost_per_transaction + ($cart_prices['salesPrice'] * (float) $cost_percent_total * 0.01));
 	}
 
 	/**
