@@ -448,6 +448,9 @@ class plgVMPaymentMolpay extends vmPSPlugin {
 			} else if (!$order_is_pending) {
 				// Order is no longer pending (e.g. already confirmed): do not cancel it
 				$this->debugLog("Order " . $order_number . " not pending, status " . $status . " ignored", "plgVmOnPaymentResponseReceived", 'debug');
+
+				$html = "<div>Payment was not completed. The status of order " . htmlspecialchars($order_number) . " has not been changed.</div>";
+				return $html;
 			} else {
 				echo "<div style='color:red'>Payment Failed. Please Make Payment Again!</div>";
 
@@ -605,12 +608,6 @@ class plgVMPaymentMolpay extends vmPSPlugin {
 			return false;
 		}
 
-		// Only the buyer who placed the order can cancel it
-		$session = JFactory::getSession();
-		if ($session->get('order_number', '', 'vmpayment_molpay') !== $order_number) {
-			return null;
-		}
-
 		$db = JFactory::getDBO();
 		// The Fiuu payment record for this order number: order ID and payment method
 		$order_payment_query = 'SELECT ' . $this->_tablename . '.`virtuemart_order_id`, ' . $this->_tablename . '.`virtuemart_paymentmethod_id` FROM ' . $this->_tablename. " WHERE  `order_number`= " . $db->quote($order_number);
@@ -618,6 +615,13 @@ class plgVMPaymentMolpay extends vmPSPlugin {
 		$db->setQuery($order_payment_query);
 		$order_payment = $db->loadObject();
 		if (!$order_payment || !$order_payment->virtuemart_order_id) {
+			return null;
+		}
+
+		// Cancel only from the session that placed the order
+		$session = JFactory::getSession();
+		if ($session->get('order_number', '', 'vmpayment_molpay') !== $order_number) {
+			JFactory::getApplication()->enqueueMessage('Order ' . htmlspecialchars($order_number) . ' could not be cancelled here. Please contact the store.', 'warning');
 			return null;
 		}
 
@@ -631,6 +635,7 @@ class plgVMPaymentMolpay extends vmPSPlugin {
 		$modelOrder = VmModel::getModel('orders');
 		$order = $modelOrder->getOrder($virtuemart_order_id);
 		if (empty($order['details']['BT']) || $order['details']['BT']->order_status != $this->getPendingStatus($method)) {
+			JFactory::getApplication()->enqueueMessage('Order ' . htmlspecialchars($order_number) . ' is no longer pending and was not cancelled.', 'warning');
 			return null;
 		}
 
