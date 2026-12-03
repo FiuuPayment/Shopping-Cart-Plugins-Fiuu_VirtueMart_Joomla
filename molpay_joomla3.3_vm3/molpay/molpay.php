@@ -24,31 +24,29 @@ if (!class_exists('vmPSPlugin')) {
 	require(JPATH_VM_PLUGINS . DS . 'vmpsplugin.php');
 }
 
-class plgVMPaymentMolpay extends vmPSPlugin 
-{
+class plgVMPaymentMolpay extends vmPSPlugin {
 	// instance of class
 	public static $_this = false;
 
-	function __construct(& $subject, $config) 
-	{
+	function __construct(&$subject, $config) {
 		parent::__construct($subject, $config);
-	
+
 		$this->_loggable = true;
 		$this->_tablepkey = 'id';
 		$this->_tableId = 'id';
 		$this->tableFields = array_keys($this->getTableSQLFields());
-	
+
 		$varsToPush = array(
-			'molpay_merchantid'	=> array('', 'char'),
-			'molpay_verifykey'	=> array('', 'char'),
-			'molpay_secretkey'	=> array('', 'char'),
-			'molpay_extended_vcode'	=> array('', 'char'),
-			'molpay_account_type'	=> array('', 'char'),
-			'status_pending'		=> array('', 'char'),
-			'status_success'		=> array('', 'char'),
-			'status_canceled'		=> array('', 'char'),
+			'molpay_merchantid' => array('', 'char'),
+			'molpay_verifykey' => array('', 'char'),
+			'molpay_secretkey' => array('', 'char'),
+			'molpay_extended_vcode' => array('', 'char'),
+			'molpay_account_type' => array('', 'char'),
+			'status_pending' => array('', 'char'),
+			'status_success' => array('', 'char'),
+			'status_canceled' => array('', 'char'),
 			'payment_logos' => array('', 'char'),
-			
+
 			//Restrictions
 			'min_amount' => array('', 'float'),
 			'max_amount' => array('', 'float'),
@@ -57,17 +55,15 @@ class plgVMPaymentMolpay extends vmPSPlugin
 			'cost_per_transaction' => array('', 'float'),
 			'cost_percent_total' => array('', 'char'),
 		);
-	
+
 		$this->setConfigParameterable($this->_configTableFieldName, $varsToPush);
 	}
 
-	protected function getVmPluginCreateTableSQL() 
-	{
+	protected function getVmPluginCreateTableSQL() {
 		return $this->createTableSQL('Payment Fiuu Table');
 	}
 
-	function getTableSQLFields() 
-	{
+	function getTableSQLFields() {
 		$SQLfields = array(
 			'id' => 'int(11) unsigned NOT NULL AUTO_INCREMENT',
 			'virtuemart_order_id' => 'int(11) UNSIGNED NOT NULL',
@@ -82,27 +78,31 @@ class plgVMPaymentMolpay extends vmPSPlugin
 		return $SQLfields;
 	}
 
-	function plgVmConfirmedOrder($cart, $order) 
-	{
-		if (!($method = $this->getVmPluginMethod($order['details']['BT']->virtuemart_paymentmethod_id))) 
-		{
+	function plgVmConfirmedOrder($cart, $order) {
+		if (!($method = $this->getVmPluginMethod($order['details']['BT']->virtuemart_paymentmethod_id))) {
 			return null; // Another method was selected, do nothing
 		}
-		if (!$this->selectedThisElement($method->payment_element)) 
-		{
+
+		if (!$this->selectedThisElement($method->payment_element)) {
 			return false;
 		}
+
 		$session = JFactory::getSession();
 		$return_context = $session->getId();
-	
-		if (!class_exists('VirtueMartModelOrders'))		{ require(JPATH_VM_ADMINISTRATOR . DS . 'models' . DS . 'orders.php' ); }
-		if (!class_exists('VirtueMartModelCurrency'))	{ require(JPATH_VM_ADMINISTRATOR . DS . 'models' . DS . 'currency.php'); }
-	
+
+		if (!class_exists('VirtueMartModelOrders')) {
+			require(JPATH_VM_ADMINISTRATOR . DS . 'models' . DS . 'orders.php');
+		}
+
+		if (!class_exists('VirtueMartModelCurrency')) {
+			require(JPATH_VM_ADMINISTRATOR . DS . 'models' . DS . 'currency.php');
+		}
+
 		$new_status = '';
-	
+
 		$usrBT = $order['details']['BT'];
 		$address = ((isset($order['details']['ST'])) ? $order['details']['ST'] : $order['details']['BT']);
-	
+
 		$vendorModel = VmModel::getModel('Vendor');
 		$vendorModel->setId(1);
 		$vendor = $vendorModel->getVendor();
@@ -111,17 +111,17 @@ class plgVMPaymentMolpay extends vmPSPlugin
 		$db = JFactory::getDBO();
 		$db->setQuery($q);
 		$currency_code_3 = $db->loadResult();
-	
+
 		$paymentCurrency = CurrencyDisplay::getInstance($method->payment_currency);
 		$totalInPaymentCurrency = str_replace(',','',number_format($paymentCurrency->convertCurrencyTo($method->payment_currency, $order['details']['BT']->order_total, false),'2','.',''));
 		$cd = CurrencyDisplay::getInstance($cart->pricesCurrency);
-		
+
 		//to get RM
 		$countryquery = 'SELECT `country_2_code` FROM `#__virtuemart_countries` WHERE `virtuemart_country_id`="' . $address->virtuemart_country_id . '" ';
 		$dbs = JFactory::getDBO();
 		$dbs->setQuery($countryquery);
 		$country = $dbs->loadResult();
-		
+
 		//vcode
 		if ($method->molpay_extended_vcode == "1") {
 			$vcode = md5($totalInPaymentCurrency . $method->molpay_merchantid . $order['details']['BT']->order_number . $method->molpay_verifykey . $currency_code_3);
@@ -133,14 +133,14 @@ class plgVMPaymentMolpay extends vmPSPlugin
 		$account_type_url = "https://pay.fiuu.com";
 		if ($method->molpay_account_type == 'sandbox') {
 			$account_type_url = "https://sandbox-payment.fiuu.com";
-		} 
-		
+		}
+
 		//mart name
 		$martquery = 'SELECT `vendor_store_name` FROM `#__virtuemart_vendors_en_gb` WHERE `virtuemart_vendor_id`="' . $method->virtuemart_vendor_id . '" ';
 		$dbs = JFactory::getDBO();
 		$dbs->setQuery($martquery);
 		$martname = $dbs->loadResult();
-		
+
 		//data need to send to Fiuu
 		$post_variables = Array(
 			'vcode' => $vcode,
@@ -153,8 +153,8 @@ class plgVMPaymentMolpay extends vmPSPlugin
 			"cur" => $currency_code_3,
 			"bill_desc" => "Buy products from ".$martname.". Order No: ".$order['details']['BT']->order_number,
 			"returnurl" => JROUTE::_(JURI::root() . 'index.php?option=com_virtuemart&view=pluginresponse&task=pluginresponsereceived&pm=' . $order['details']['BT']->virtuemart_paymentmethod_id)
-			);
-				
+		);
+
 		// Prepare data that should be stored in the database
 		$dbValues['order_number'] = $order['details']['BT']->order_number;
 		$dbValues['payment_name'] = $this->renderPluginName($method, $order);
@@ -169,347 +169,357 @@ class plgVMPaymentMolpay extends vmPSPlugin
 
 		// add spin image
 		$html = '<form action="'.$account_type_url.'/MOLPay/pay/'.$method->molpay_merchantid.'/index.php" method="post" name="vm_molpay_form" >';
-		$html.= '<input type="image" src="'.JURI::root().'plugins/vmpayment/molpay/images/Fiuu_Logo.png" name="submit" alt="Click to pay with Fiuu!" style="max-width:160px;" />';
-		foreach ($post_variables as $name => $value) 
-		{
-			$html.= '<input type="hidden" name="' . $name . '" value="' . htmlspecialchars($value) . '" />';
+		$html .= '<input type="image" src="'.JURI::root().'plugins/vmpayment/molpay/images/Fiuu_Logo.png" name="submit" alt="Click to pay with Fiuu!" style="max-width:160px;" />';
+		foreach ($post_variables as $name => $value) {
+			$html .= '<input type="hidden" name="' . $name . '" value="' . htmlspecialchars($value) . '" />';
 		}
-		$html.= '</form>';
-		
+
+		$html .= '</form>';
+
 		$html .= ' <script type="text/javascript">';
 		$html .= ' document.vm_molpay_form.submit();';
 		$html .= ' </script>';
-		
+
 		// 	2 = don't delete the cart, don't send email and don't redirect
 		return $this->processConfirmedOrderPaymentResponse(2, $cart, $order, $html, $new_status);
 	}
 
-	function plgVmgetPaymentCurrency($virtuemart_paymentmethod_id, &$paymentCurrencyId) 
-	{
-		if (!($method = $this->getVmPluginMethod($virtuemart_paymentmethod_id))) 
-		{
+	function plgVmgetPaymentCurrency($virtuemart_paymentmethod_id, &$paymentCurrencyId) {
+		if (!($method = $this->getVmPluginMethod($virtuemart_paymentmethod_id))) {
 			return null; // Another method was selected, do nothing
 		}
-		if (!$this->selectedThisElement($method->payment_element)) 
-		{
+
+		if (!$this->selectedThisElement($method->payment_element)) {
 			return false;
 		}
-		
+
 		$this->getPaymentCurrency($method);
 		$paymentCurrencyId = $method->payment_currency;
 	}
 
-	function plgVmOnPaymentResponseReceived( &$html) 
-	{
+	function plgVmOnPaymentResponseReceived(&$html) {
 		$payment_data = JRequest::get('post');
 
 		$this->debugLog($payment_data, "plgVmOnPaymentResponseReceived", 'debug');
-		
-		$order_number 	= $payment_data['orderid'];
-		
+
+		$order_number = $payment_data['orderid'];
+
 		$db = JFactory::getDBO();
 		$query = 'SELECT ' . $this->_tablename . '.`virtuemart_paymentmethod_id` FROM ' . $this->_tablename. " WHERE  `order_number`= " . $db->quote($order_number);
 		$db->setQuery($query);
 		$virtuemart_paymentmethod_id = $db->loadResult();
-		
+
 		// the payment itself should send the parameter needed.
 		$virtuemart_paymentmethod_ids = JRequest::getInt('pm', 0);
-				
+
 		$vendorId = 0;
-		if (!($method = $this->getVmPluginMethod($virtuemart_paymentmethod_id))) 
-		{
+		if (!($method = $this->getVmPluginMethod($virtuemart_paymentmethod_id))) {
 			return null; // Another method was selected, do nothing
 		}
-		if (!$this->selectedThisElement($method->payment_element)) 
-		{
+
+		if (!$this->selectedThisElement($method->payment_element)) {
 			return false;
 		}
-		$payment_data['treq']	= '1';
+
+		$payment_data['treq'] = '1';
 		// Return signature (skey) is signed by Fiuu with the Secret Key, not the Verify Key.
 		// Fall back to the Verify Key for older accounts that have no Secret Key set.
-		$signature_key 	= ( isset($method->molpay_secretkey) && $method->molpay_secretkey !== '' ) ? $method->molpay_secretkey : $method->molpay_verifykey;
-		$nbcb 			= ( isset($payment_data['nbcb']) ? $payment_data['nbcb'] : 0 );
-		$tranID 		= $payment_data['tranID'];
-		$status 		= $payment_data['status'];
-		$domain 		= $payment_data['domain'];
-		$amount 		= $payment_data['amount'];
-		$currency 		= $payment_data['currency'];
-		$appcode 		= $payment_data['appcode'];
-		$paydate 		= $payment_data['paydate'];
-		$received_signature 	= $payment_data['skey']; // signature Fiuu sent
+		$signature_key = (isset($method->molpay_secretkey) && $method->molpay_secretkey !== '') ? $method->molpay_secretkey : $method->molpay_verifykey;
+		$nbcb = (isset($payment_data['nbcb']) ? $payment_data['nbcb'] : 0);
+		$tranID = $payment_data['tranID'];
+		$status = $payment_data['status'];
+		$domain = $payment_data['domain'];
+		$amount = $payment_data['amount'];
+		$currency = $payment_data['currency'];
+		$appcode = $payment_data['appcode'];
+		$paydate = $payment_data['paydate'];
+		$received_signature = $payment_data['skey']; // signature Fiuu sent
 
 		// Recreate Fiuu's signature from the payment details and the signature key
-		$payment_details_hash = md5( $tranID.$order_number.$status.$domain.$amount.$currency );
-		$expected_signature = md5( $paydate.$domain.$payment_details_hash.$appcode.$signature_key );
+		$payment_details_hash = md5($tranID.$order_number.$status.$domain.$amount.$currency);
+		$expected_signature = md5($paydate.$domain.$payment_details_hash.$appcode.$signature_key);
 
 		// Invalid signature: leave the order untouched (strict, constant-time compare)
-		if ( !JCrypt::timingSafeCompare($expected_signature, (string) $received_signature) )
-		{
+		if (!JCrypt::timingSafeCompare($expected_signature, (string) $received_signature)) {
 			$this->debugLog("Invalid signature key for order " . $order_number, "plgVmOnPaymentResponseReceived", 'debug');
-			if ($virtuemart_paymentmethod_ids)
+			if ($virtuemart_paymentmethod_ids) {
 				echo "<div style='color:red'>Invalid payment signature. Please contact the store.</div>";
+			}
+
 			return false;
 		}
 
-		if (!class_exists('VirtueMartCart'))		{ require(JPATH_VM_SITE . DS . 'helpers' . DS . 'cart.php');}
-		if (!class_exists('shopFunctionsF'))		{ require(JPATH_VM_SITE . DS . 'helpers' . DS . 'shopfunctionsf.php');}
-		if (!class_exists('VirtueMartModelOrders'))	{ require( JPATH_VM_ADMINISTRATOR . DS . 'models' . DS . 'orders.php' );}
+		if (!class_exists('VirtueMartCart')) {
+			require(JPATH_VM_SITE . DS . 'helpers' . DS . 'cart.php');
+		}
 
-		$virtuemart_order_id 	= VirtueMartModelOrders::getOrderIdByOrderNumber($order_number);
-		if (!$virtuemart_order_id)
+		if (!class_exists('shopFunctionsF')) {
+			require(JPATH_VM_SITE . DS . 'helpers' . DS . 'shopfunctionsf.php');
+		}
+
+		if (!class_exists('VirtueMartModelOrders')) {
+			require(JPATH_VM_ADMINISTRATOR . DS . 'models' . DS . 'orders.php');
+		}
+
+		$virtuemart_order_id = VirtueMartModelOrders::getOrderIdByOrderNumber($order_number);
+		if (!$virtuemart_order_id) {
 			return false;
-		$payment_name 			= $this->renderPluginName($method);
+		}
+
+		$payment_name = $this->renderPluginName($method);
 
 		// Successful payment: paid amount and currency must match the order (Fiuu returns MYR as "RM")
-		if ( $status == "00" )
-		{
+		if ($status == "00") {
 			// The order's saved Fiuu payment record: expected total and currency ID
 			$order_payment_query = 'SELECT ' . $this->_tablename . '.`payment_order_total`, ' . $this->_tablename . '.`payment_currency` FROM ' . $this->_tablename. " WHERE  `virtuemart_order_id`= " . (int) $virtuemart_order_id;
 			$db->setQuery($order_payment_query);
 			$order_payment = $db->loadObject();
 			$order_currency_code = '';
-			if ($order_payment)
-			{
+			if ($order_payment) {
 				// 3-letter code (e.g. MYR) of the order's currency ID
 				$currency_code_query = 'SELECT `currency_code_3` FROM `#__virtuemart_currencies` WHERE `virtuemart_currency_id`="' . (int) $order_payment->payment_currency . '" ';
 				$db->setQuery($currency_code_query);
 				$order_currency_code = strtoupper((string) $db->loadResult());
 			}
+
 			$paid_currency_code = strtoupper((string) $currency);
-			if ($paid_currency_code == 'RM')
+			if ($paid_currency_code == 'RM') {
 				$paid_currency_code = 'MYR';
-			if (!$order_payment || abs((float) $amount - (float) $order_payment->payment_order_total) >= 0.01 || $paid_currency_code !== $order_currency_code)
-			{
+			}
+
+			if (!$order_payment || abs((float) $amount - (float) $order_payment->payment_order_total) >= 0.01 || $paid_currency_code !== $order_currency_code) {
 				$this->debugLog("Amount or currency mismatch for order " . $order_number . " (got " . $amount . " " . $currency . ")", "plgVmOnPaymentResponseReceived", 'debug');
-				if ($virtuemart_paymentmethod_ids)
+				if ($virtuemart_paymentmethod_ids) {
 					echo "<div style='color:red'>Invalid payment amount or currency. Please contact the store.</div>";
+				}
+
 				return false;
 			}
 		}
 
 		// Current order status: only a pending order may be cancelled or left pending by a response
-		$modelOrder 	= VmModel::getModel('orders');
-		$order_details 		= $modelOrder->getOrder($virtuemart_order_id);
-		$order_is_pending 	= !empty($order_details['details']['BT']) && $order_details['details']['BT']->order_status == $method->status_pending;
+		$modelOrder = VmModel::getModel('orders');
+		$order_details = $modelOrder->getOrder($virtuemart_order_id);
+		$order_is_pending = !empty($order_details['details']['BT']) && $order_details['details']['BT']->order_status == $method->status_pending;
 
 		// Acknowledge the verified return to Fiuu (IPN). Callbacks are acknowledged with CBTOKEN below.
-		if ($virtuemart_paymentmethod_ids && $nbcb != 1)
-		{
+		if ($virtuemart_paymentmethod_ids && $nbcb != 1) {
 			$account_type_url = "https://pay.fiuu.com";
 			if ($method->molpay_account_type == 'sandbox') {
 				$account_type_url = "https://sandbox-payment.fiuu.com";
 			}
+
 			$ipn_data = $_POST;
 			$ipn_data['treq'] = '1';
 			$ipn_pairs = array();
 			foreach ($ipn_data as $k => $v) {
-				$ipn_pairs[]= $k."=".$v;
+				$ipn_pairs[] = $k."=".$v;
 			}
+
 			$ipn_body = implode("&",$ipn_pairs);
 			$ipn_url = $account_type_url . "/MOLPay/API/chkstat/returnipn.php";
 			$ipn_request = curl_init();
-			curl_setopt($ipn_request, CURLOPT_POST , 1 );
-			curl_setopt($ipn_request, CURLOPT_POSTFIELDS , $ipn_body );
-			curl_setopt($ipn_request, CURLOPT_URL , $ipn_url );
-			curl_setopt($ipn_request, CURLOPT_HEADER , 1 );
-			curl_setopt($ipn_request, CURLINFO_HEADER_OUT , TRUE );
-			curl_setopt($ipn_request, CURLOPT_RETURNTRANSFER , 1 );
-			curl_setopt($ipn_request, CURLOPT_SSL_VERIFYPEER , FALSE);
-			curl_setopt($ipn_request, CURLOPT_SSLVERSION , CURL_SSLVERSION_TLSv1 );
-			$ipn_response = curl_exec( $ipn_request );
-			curl_close( $ipn_request );
+			curl_setopt($ipn_request, CURLOPT_POST, 1);
+			curl_setopt($ipn_request, CURLOPT_POSTFIELDS, $ipn_body);
+			curl_setopt($ipn_request, CURLOPT_URL, $ipn_url);
+			curl_setopt($ipn_request, CURLOPT_HEADER, 1);
+			curl_setopt($ipn_request, CURLINFO_HEADER_OUT, TRUE);
+			curl_setopt($ipn_request, CURLOPT_RETURNTRANSFER, 1);
+			curl_setopt($ipn_request, CURLOPT_SSL_VERIFYPEER, FALSE);
+			curl_setopt($ipn_request, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1);
+			$ipn_response = curl_exec($ipn_request);
+			curl_close($ipn_request);
 		}
 
 		//normal return
-		if ($virtuemart_paymentmethod_ids)
-		{
-			if ( $status == "00" ) 
-			{
-				if (!class_exists('VirtueMartCart'))
+		if ($virtuemart_paymentmethod_ids) {
+			if ($status == "00") {
+				if (!class_exists('VirtueMartCart')) {
 					require(JPATH_VM_SITE . DS . 'helpers' . DS . 'cart.php');
-				
+				}
+
 				$cart = VirtueMartCart::getCart();
-		
-				if (!class_exists('VirtueMartModelOrders'))
-					require( JPATH_VM_ADMINISTRATOR . DS . 'models' . DS . 'orders.php' );
-				
+
+				if (!class_exists('VirtueMartModelOrders')) {
+					require(JPATH_VM_ADMINISTRATOR . DS . 'models' . DS . 'orders.php');
+				}
+
 				$modelOrder = VmModel::getModel('orders');
 				$orderitems = $modelOrder->getOrder($virtuemart_order_id);
-		
+
 				$new_status = $method->status_success;
-				
-				$orders["order_status"] 		= $new_status;
-				$orders["virtuemart_order_id"] 	= $virtuemart_order_id;
-				$orders["customer_notified"] 	= 1;
-				$orders["comments"] 			= '';
+
+				$orders["order_status"] = $new_status;
+				$orders["virtuemart_order_id"] = $virtuemart_order_id;
+				$orders["customer_notified"] = 1;
+				$orders["comments"] = '';
 
 				$PSPquery = "SELECT `virtuemart_order_id`, `order_number`, `virtuemart_paymentmethod_id`, `payment_name`, `payment_order_total`, `payment_currency` "
-									. "  FROM ".$this->_tablename
-									. " WHERE `virtuemart_order_id` = '" . $virtuemart_order_id . "'";
+					. "  FROM ".$this->_tablename
+					. " WHERE `virtuemart_order_id` = '" . $virtuemart_order_id . "'";
 				$dbs = JFactory::getDBO();
 				$dbs->setQuery($PSPquery);
 				$PSPRecords = $dbs->loadObjectList();
 				foreach (get_object_vars($PSPRecords[0]) as $k => $v) {
-					$response_fields[ $k ] = $v;
+					$response_fields[$k] = $v;
 				}
+
 				$response_fields['molpay_response_transaction_id'] = $tranID;
 				$response_raw = array();
-				foreach ($payment_data as $k => $v)
+				foreach ($payment_data as $k => $v) {
 					$response_raw[] = $k."=".$v;
+				}
+
 				$response_fields['molpayresponse_raw'] = implode("|", $response_raw);
 				$this->storePSPluginInternalData($response_fields, 'virtuemart_order_id', TRUE);
 
-				$modelOrder->updateStatusForOneOrder($virtuemart_order_id, $orders, true);					
+				$modelOrder->updateStatusForOneOrder($virtuemart_order_id, $orders, true);
 				$cart->emptyCart();
-						
+
 				$html = '<table width="50%">' . "\n";
-				$html .= '<tr><td width="25%">Payment Name</td>
-							  <td width="25%">'.$payment_name.'</td>
-						  </tr>
-						  <tr><td>Order Number</td>
-							  <td>'.$order_number.'</td>
-						  </tr>
-						  <tr><td>Amount</td>
-							  <td>'.$currency.' '.$amount.'</td>
-						  </tr>';	
+				$html .= '<tr><td width="25%">Payment Name</td><td width="25%">' . $payment_name . '</td></tr>';
+				$html .= '<tr><td>Order Number</td><td>' . $order_number . '</td></tr>';
+				$html .= '<tr><td>Amount</td><td>' . $currency . ' ' . $amount . '</td></tr>';
 				$html .= '</table>' . "\n";
-			
+
 				return $html;
-			}
-			else if ( $status == "22" )
-			{
+			} else if ($status == "22") {
 				// Pending payment (e.g. pay later): keep the order pending; the callback confirms it later
-				if (!class_exists('VirtueMartCart'))
+				if (!class_exists('VirtueMartCart')) {
 					require(JPATH_VM_SITE . DS . 'helpers' . DS . 'cart.php');
+				}
+
 				$cart = VirtueMartCart::getCart();
 				$cart->emptyCart();
 
 				$html = "<div>Payment is pending. Your order will be updated once the payment is confirmed.</div>";
 				return $html;
-			}
-			else if (!$order_is_pending)
-			{
+			} else if (!$order_is_pending) {
 				// Order is no longer pending (e.g. already confirmed): do not cancel it
 				$this->debugLog("Order " . $order_number . " not pending, status " . $status . " ignored", "plgVmOnPaymentResponseReceived", 'debug');
-			}
-			else
-			{
+			} else {
 				echo "<div style='color:red'>Payment Failed. Please Make Payment Again!</div>";
-						
-				if (!class_exists('VirtueMartModelOrders'))
-					require( JPATH_VM_ADMINISTRATOR . DS . 'models' . DS . 'orders.php' );
-				
-				$modelOrder 				= VmModel::getModel('orders');
-				$orderitems 				= $modelOrder->getOrder($virtuemart_order_id);
-		
+
+				if (!class_exists('VirtueMartModelOrders')) {
+					require(JPATH_VM_ADMINISTRATOR . DS . 'models' . DS . 'orders.php');
+				}
+
+				$modelOrder = VmModel::getModel('orders');
+				$orderitems = $modelOrder->getOrder($virtuemart_order_id);
+
 				$new_status = $method->status_canceled;
-				
-				$orders["order_status"] 		= $new_status;
-				$orders["virtuemart_order_id"] 	= $virtuemart_order_id;
-				$orders["customer_notified"] 	= 0;
-				$orders["comments"] 			= '';
+
+				$orders["order_status"] = $new_status;
+				$orders["virtuemart_order_id"] = $virtuemart_order_id;
+				$orders["customer_notified"] = 0;
+				$orders["comments"] = '';
 
 				$PSPquery = "SELECT `virtuemart_order_id`, `order_number`, `virtuemart_paymentmethod_id`, `payment_name`, `payment_order_total`, `payment_currency` "
-									. "  FROM ".$this->_tablename
-									. " WHERE `virtuemart_order_id` = '" . $virtuemart_order_id . "'";
+					. "  FROM ".$this->_tablename
+					. " WHERE `virtuemart_order_id` = '" . $virtuemart_order_id . "'";
 				$dbs = &JFactory::getDBO();
 				$dbs->setQuery($PSPquery);
 				$PSPRecords = $dbs->loadObjectList();
 				foreach (get_object_vars($PSPRecords[0]) as $k => $v) {
-					$response_fields[ $k ] = $v;
+					$response_fields[$k] = $v;
 				}
+
 				$response_fields['molpay_response_transaction_id'] = $tranID;
 				$response_raw = array();
-				foreach ($payment_data as $k => $v)
+				foreach ($payment_data as $k => $v) {
 					$response_raw[] = $k."=".$v;
+				}
+
 				$response_fields['molpayresponse_raw'] = implode("|", $response_raw);
 				$this->storePSPluginInternalData($response_fields, 'virtuemart_order_id', TRUE);
 
 				$modelOrder->updateStatusForOneOrder($virtuemart_order_id, $orders, true);
 			}
 		}
-		
+
 		//callback
-		if ($nbcb && $nbcb == 1)
-		{
+		if ($nbcb && $nbcb == 1) {
 			echo "CBTOKEN:MPSTATOK";
-			
-			if ( $status == "00" ) 
-			{
-				if (!class_exists('VirtueMartCart'))
+
+			if ($status == "00") {
+				if (!class_exists('VirtueMartCart')) {
 					require(JPATH_VM_SITE . DS . 'helpers' . DS . 'cart.php');
+				}
+
 				$cart = VirtueMartCart::getCart();
-		
-				if (!class_exists('VirtueMartModelOrders'))
-					require( JPATH_VM_ADMINISTRATOR . DS . 'models' . DS . 'orders.php' );
-				
-				$modelOrder 				= VmModel::getModel('orders');
-				$orderitems 				= $modelOrder->getOrder($virtuemart_order_id);
-		
+
+				if (!class_exists('VirtueMartModelOrders')) {
+					require(JPATH_VM_ADMINISTRATOR . DS . 'models' . DS . 'orders.php');
+				}
+
+				$modelOrder = VmModel::getModel('orders');
+				$orderitems = $modelOrder->getOrder($virtuemart_order_id);
+
 				$new_status = $method->status_success;
-									
+
 				$orders["order_status"] = $new_status;
 				$orders["virtuemart_order_id"] = $virtuemart_order_id;
 				$orders["customer_notified"] = 1;
 				$orders["comments"] = 'Update using Callback';
 
 				$PSPquery = "SELECT `virtuemart_order_id`, `order_number`, `virtuemart_paymentmethod_id`, `payment_name`, `payment_order_total`, `payment_currency` "
-									. "  FROM ".$this->_tablename
-									. " WHERE `virtuemart_order_id` = '" . $virtuemart_order_id . "'";
+					. "  FROM ".$this->_tablename
+					. " WHERE `virtuemart_order_id` = '" . $virtuemart_order_id . "'";
 				$dbs = &JFactory::getDBO();
 				$dbs->setQuery($PSPquery);
 				$PSPRecords = $dbs->loadObjectList();
 				foreach (get_object_vars($PSPRecords[0]) as $k => $v) {
-					$response_fields[ $k ] = $v;
+					$response_fields[$k] = $v;
 				}
+
 				$response_fields['molpay_response_transaction_id'] = $tranID;
 				$response_raw = array();
-				foreach ($payment_data as $k => $v)
+				foreach ($payment_data as $k => $v) {
 					$response_raw[] = $k."=".$v;
+				}
+
 				$response_fields['molpayresponse_raw'] = implode("|", $response_raw);
 				$this->storePSPluginInternalData($response_fields, 'virtuemart_order_id', TRUE);
 
 				$modelOrder->updateStatusForOneOrder($virtuemart_order_id, $orders);
 				$cart->emptyCart();
-			}
-			else if ( $status == "22" )
-			{
+			} else if ($status == "22") {
 				// Pending payment: keep the order pending until Fiuu sends the final status
 				$this->debugLog("Order " . $order_number . " pending (status 22)", "plgVmOnPaymentResponseReceived", 'debug');
-			}
-			else if (!$order_is_pending)
-			{
+			} else if (!$order_is_pending) {
 				// Order is no longer pending (e.g. already confirmed): do not cancel it
 				$this->debugLog("Order " . $order_number . " not pending, status " . $status . " ignored", "plgVmOnPaymentResponseReceived", 'debug');
-			}
-			else
-			{
-				if (!class_exists('VirtueMartModelOrders'))
-					require( JPATH_VM_ADMINISTRATOR . DS . 'models' . DS . 'orders.php' );
-				
-				$modelOrder 				= VmModel::getModel('orders');
-				$orderitems 				= $modelOrder->getOrder($virtuemart_order_id);
-		
+			} else {
+				if (!class_exists('VirtueMartModelOrders')) {
+					require(JPATH_VM_ADMINISTRATOR . DS . 'models' . DS . 'orders.php');
+				}
+
+				$modelOrder = VmModel::getModel('orders');
+				$orderitems = $modelOrder->getOrder($virtuemart_order_id);
+
 				$new_status = $method->status_canceled;
-				
-				$orders["order_status"] 		= $new_status;
-				$orders["virtuemart_order_id"] 	= $virtuemart_order_id;
-				$orders["customer_notified"] 	= 0;
-				$orders["comments"] 			= 'Update using Callback';
+
+				$orders["order_status"] = $new_status;
+				$orders["virtuemart_order_id"] = $virtuemart_order_id;
+				$orders["customer_notified"] = 0;
+				$orders["comments"] = 'Update using Callback';
 
 				$PSPquery = "SELECT `virtuemart_order_id`, `order_number`, `virtuemart_paymentmethod_id`, `payment_name`, `payment_order_total`, `payment_currency` "
-									. "  FROM ".$this->_tablename
-									. " WHERE `virtuemart_order_id` = '" . $virtuemart_order_id . "'";
+					. "  FROM ".$this->_tablename
+					. " WHERE `virtuemart_order_id` = '" . $virtuemart_order_id . "'";
 				$dbs = &JFactory::getDBO();
 				$dbs->setQuery($PSPquery);
 				$PSPRecords = $dbs->loadObjectList();
 				foreach (get_object_vars($PSPRecords[0]) as $k => $v) {
-					$response_fields[ $k ] = $v;
+					$response_fields[$k] = $v;
 				}
+
 				$response_fields['molpay_response_transaction_id'] = $tranID;
 				$response_raw = array();
-				foreach ($payment_data as $k => $v)
+				foreach ($payment_data as $k => $v) {
 					$response_raw[] = $k."=".$v;
+				}
+
 				$response_fields['molpayresponse_raw'] = implode("|", $response_raw);
 				$this->storePSPluginInternalData($response_fields, 'virtuemart_order_id', TRUE);
 
@@ -517,20 +527,22 @@ class plgVMPaymentMolpay extends vmPSPlugin
 			}
 		}
 	}
-	
-	function plgVmOnUserPaymentCancel() 
-	{
-		if (!class_exists('VirtueMartModelOrders'))
-			require( JPATH_VM_ADMINISTRATOR . DS . 'models' . DS . 'orders.php' );
-	
+
+	function plgVmOnUserPaymentCancel() {
+		if (!class_exists('VirtueMartModelOrders')) {
+			require(JPATH_VM_ADMINISTRATOR . DS . 'models' . DS . 'orders.php');
+		}
+
 		$order_number = JRequest::getVar('on');
-		if (!$order_number)
+		if (!$order_number) {
 			return false;
+		}
 
 		// Only the buyer who placed the order can cancel it
 		$session = JFactory::getSession();
-		if ($session->get('order_number', '', 'vmpayment_molpay') !== $order_number)
+		if ($session->get('order_number', '', 'vmpayment_molpay') !== $order_number) {
 			return null;
+		}
 
 		$db = JFactory::getDBO();
 		// The Fiuu payment record for this order number: order ID and payment method
@@ -538,19 +550,22 @@ class plgVMPaymentMolpay extends vmPSPlugin
 
 		$db->setQuery($order_payment_query);
 		$order_payment = $db->loadObject();
-		if (!$order_payment || !$order_payment->virtuemart_order_id)
-		{
+		if (!$order_payment || !$order_payment->virtuemart_order_id) {
 			return null;
 		}
+
 		$virtuemart_order_id = $order_payment->virtuemart_order_id;
 
 		// Only a pending order can be cancelled
-		if (!($method = $this->getVmPluginMethod($order_payment->virtuemart_paymentmethod_id)))
+		if (!($method = $this->getVmPluginMethod($order_payment->virtuemart_paymentmethod_id))) {
 			return null;
+		}
+
 		$modelOrder = VmModel::getModel('orders');
 		$order = $modelOrder->getOrder($virtuemart_order_id);
-		if (empty($order['details']['BT']) || $order['details']['BT']->order_status != $method->status_pending)
+		if (empty($order['details']['BT']) || $order['details']['BT']->order_status != $method->status_pending) {
 			return null;
+		}
 
 		$this->handlePaymentUserCancel($virtuemart_order_id);
 		$session->clear('order_number', 'vmpayment_molpay');
@@ -561,28 +576,26 @@ class plgVMPaymentMolpay extends vmPSPlugin
 	 * Display stored payment data for an order
 	 * @see components/com_virtuemart/helpers/vmPSPlugin::plgVmOnShowOrderBEPayment()
 	 */
-	function plgVmOnShowOrderBEPayment($virtuemart_order_id, $payment_method_id) 
-	{
-		if (!$this->selectedThisByMethodId($payment_method_id)) 
-		{
+	function plgVmOnShowOrderBEPayment($virtuemart_order_id, $payment_method_id) {
+		if (!$this->selectedThisByMethodId($payment_method_id)) {
 			return null; // Another method was selected, do nothing
 		}
-	
+
 		$db = JFactory::getDBO();
 		$q = 'SELECT * FROM `' . $this->_tablename . '` '
 			. 'WHERE `virtuemart_order_id` = ' . $virtuemart_order_id;
 		$db->setQuery($q);
-		if (!($paymentTable = $db->loadObject())) 
-		{
+		if (!($paymentTable = $db->loadObject())) {
 			return '';
 		}
+
 		$this->getPaymentCurrency($paymentTable);
 		$q = 'SELECT `currency_code_3` FROM `#__virtuemart_currencies` WHERE `virtuemart_currency_id`="' . $paymentTable->payment_currency . '" ';
 		$db = &JFactory::getDBO();
 		$db->setQuery($q);
 		$currency_code_3 = $db->loadResult();
 		$html = '<table class="adminlist">' . "\n";
-		$html .=$this->getHtmlHeaderBE();
+		$html .= $this->getHtmlHeaderBE();
 		$html .= '<tr><td width="50%">Payment Name:</td><td>'.$paymentTable->payment_name.'</td></tr>';
 		$html .= '<tr><td width="50%">Transaction ID:</td><td>'.$paymentTable->molpay_response_transaction_id.'</td></tr>';
 		$html .= '<tr><td width="50%" valign=top>Response RAW:</td><td>'.str_replace("|","<br />",$paymentTable->molpayresponse_raw).'</td></tr>';
@@ -590,16 +603,13 @@ class plgVMPaymentMolpay extends vmPSPlugin
 		return $html;
 	}
 
-
-	function getCosts(VirtueMartCart $cart, $method, $cart_prices) 
-	{
-		if (preg_match('/%$/', $method->cost_percent_total)) 
-		{
+	function getCosts(VirtueMartCart $cart, $method, $cart_prices) {
+		if (preg_match('/%$/', $method->cost_percent_total)) {
 			$cost_percent_total = substr($method->cost_percent_total, 0, -1);
-		} else 
-		{
+		} else {
 			$cost_percent_total = $method->cost_percent_total;
 		}
+
 		return ($method->cost_per_transaction + ($cart_prices['salesPrice'] * $cost_percent_total * 0.01));
 	}
 
@@ -612,45 +622,39 @@ class plgVMPaymentMolpay extends vmPSPlugin
 	 * @return true: if the conditions are fulfilled, false otherwise
 	 *
 	 */
-	protected function checkConditions($cart, $method, $cart_prices) 
-	{
+	protected function checkConditions($cart, $method, $cart_prices) {
 		$address = (($cart->ST == 0) ? $cart->BT : $cart->ST);
-	
+
 		$amount = $cart_prices['salesPrice'];
 		$amount_cond = ($amount >= $method->min_amount AND $amount <= $method->max_amount
 			OR
-			($method->min_amount <= $amount AND ($method->max_amount == 0) ));
-	
+			($method->min_amount <= $amount AND ($method->max_amount == 0)));
+
 		$countries = array();
-		if (!empty($method->countries)) 
-		{
-			if (!is_array($method->countries)) 
-			{
+		if (!empty($method->countries)) {
+			if (!is_array($method->countries)) {
 				$countries[0] = $method->countries;
-			} 
-			else 
-			{
+			} else {
 				$countries = $method->countries;
 			}
 		}
+
 		// probably did not gave his BT:ST address
-		if (!is_array($address)) 
-		{
+		if (!is_array($address)) {
 			$address = array();
 			$address['virtuemart_country_id'] = 0;
 		}
-	
-		if (!isset($address['virtuemart_country_id']))
+
+		if (!isset($address['virtuemart_country_id'])) {
 			$address['virtuemart_country_id'] = 0;
-			
-		if (in_array($address['virtuemart_country_id'], $countries) || count($countries) == 0) 
-		{
-			if ($amount_cond) 
-			{
+		}
+
+		if (in_array($address['virtuemart_country_id'], $countries) || count($countries) == 0) {
+			if ($amount_cond) {
 				return true;
 			}
 		}
-	
+
 		return false;
 	}
 
@@ -667,7 +671,7 @@ class plgVMPaymentMolpay extends vmPSPlugin
 	 */
 	function plgVmOnStoreInstallPaymentPluginTable($jplugin_id) {
 		return $this->onStoreInstallPluginTable($jplugin_id);
-  }
+	}
 
 	/**
 	 * This event is fired after the payment method has been selected. It can be used to store
@@ -712,7 +716,7 @@ class plgVMPaymentMolpay extends vmPSPlugin
 	 *
 	 *
 	 */
-  public function plgVmonSelectedCalculatePricePayment(VirtueMartCart $cart, array &$cart_prices, &$cart_prices_name) {
+	public function plgVmonSelectedCalculatePricePayment(VirtueMartCart $cart, array &$cart_prices, &$cart_prices_name) {
 		return $this->onSelectedCalculatePrice($cart, $cart_prices, $cart_prices_name);
 	}
 
@@ -739,20 +743,20 @@ class plgVMPaymentMolpay extends vmPSPlugin
 	 * @author Valerie Isaksen
 	 */
 	public function plgVmOnShowOrderFEPayment($virtuemart_order_id, $virtuemart_paymentmethod_id, &$payment_name) {
-	  $this->onShowOrderFE($virtuemart_order_id, $virtuemart_paymentmethod_id, $payment_name);
+		$this->onShowOrderFE($virtuemart_order_id, $virtuemart_paymentmethod_id, $payment_name);
 	}
 
-    /**
-     * This event is fired during the checkout process. It can be used to validate the
-     * method data as entered by the user.
-     *
-     * @return boolean True when the data was valid, false otherwise. If the plugin is not activated, it should return null.
-     * @author Max Milbers
+	/**
+	 * This event is fired during the checkout process. It can be used to validate the
+	 * method data as entered by the user.
+	 *
+	 * @return boolean True when the data was valid, false otherwise. If the plugin is not activated, it should return null.
+	 * @author Max Milbers
 
-      public function plgVmOnCheckoutCheckDataPayment($psType, VirtueMartCart $cart) {
-      return null;
-      }
-     */
+	public function plgVmOnCheckoutCheckDataPayment($psType, VirtueMartCart $cart) {
+		return null;
+	}
+	 */
 
 	/**
 	 * This method is fired when showing when priting an Order
@@ -767,44 +771,44 @@ class plgVMPaymentMolpay extends vmPSPlugin
 		return $this->onShowOrderPrint($order_number, $method_id);
 	}
 
-    /**
-     * Save updated order data to the method specific table
-     *
-     * @param array $_formData Form data
-     * @return mixed, True on success, false on failures (the rest of the save-process will be
-     * skipped!), or null when this method is not actived.
-     * @author Oscar van Eijk
+	/**
+	 * Save updated order data to the method specific table
+	 *
+	 * @param array $_formData Form data
+	 * @return mixed, True on success, false on failures (the rest of the save-process will be
+	 * skipped!), or null when this method is not actived.
+	 * @author Oscar van Eijk
 
-      public function plgVmOnUpdateOrderPayment(  $_formData) {
-      return null;
-      }
-     */
-    /**
-     * Save updated orderline data to the method specific table
-     *
-     * @param array $_formData Form data
-     * @return mixed, True on success, false on failures (the rest of the save-process will be
-     * skipped!), or null when this method is not actived.
-     * @author Oscar van Eijk
+	public function plgVmOnUpdateOrderPayment($_formData) {
+		return null;
+	}
+	 */
+	/**
+	 * Save updated orderline data to the method specific table
+	 *
+	 * @param array $_formData Form data
+	 * @return mixed, True on success, false on failures (the rest of the save-process will be
+	 * skipped!), or null when this method is not actived.
+	 * @author Oscar van Eijk
 
-      public function plgVmOnUpdateOrderLine(  $_formData) {
-      return null;
-      }
-     */
-    /**
-     * plgVmOnEditOrderLineBE
-     * This method is fired when editing the order line details in the backend.
-     * It can be used to add line specific package codes
-     *
-     * @param integer $_orderId The order ID
-     * @param integer $_lineId
-     * @return mixed Null for method that aren't active, text (HTML) otherwise
-     * @author Oscar van Eijk
+	public function plgVmOnUpdateOrderLine($_formData) {
+		return null;
+	}
+	 */
+	/**
+	 * plgVmOnEditOrderLineBE
+	 * This method is fired when editing the order line details in the backend.
+	 * It can be used to add line specific package codes
+	 *
+	 * @param integer $_orderId The order ID
+	 * @param integer $_lineId
+	 * @return mixed Null for method that aren't active, text (HTML) otherwise
+	 * @author Oscar van Eijk
 
-      public function plgVmOnEditOrderLineBE(  $_orderId, $_lineId) {
-      return null;
-      }
-     */
+	public function plgVmOnEditOrderLineBE($_orderId, $_lineId) {
+		return null;
+	}
+	 */
 
 	/**
 	 * This method is fired when showing the order details in the frontend, for every orderline.
@@ -816,31 +820,35 @@ class plgVMPaymentMolpay extends vmPSPlugin
 	 * @return mixed Null for method that aren't active, text (HTML) otherwise
 	 * @author Oscar van Eijk
 
-		public function plgVmOnShowOrderLineFE(  $_orderId, $_lineId) {
+	public function plgVmOnShowOrderLineFE($_orderId, $_lineId) {
 		return null;
-		}
+	}
+
 	function plgVmDeclarePluginParamsPayment($name, $id, &$data) {
 		return $this->declarePluginParams('payment', $name, $id, $data);
 	}
 	 */
-	function plgVmDeclarePluginParamsPaymentVM3( &$data) {
+	function plgVmDeclarePluginParamsPaymentVM3(&$data) {
 		$plugin_params_declared = $this->declarePluginParams('payment', $data);
 
 		// Warn when the Secret Key is not set
-		if ($plugin_params_declared)
-		{
+		if ($plugin_params_declared) {
 			$saved_secret_key = '';
-			if (!empty($data->payment_params) && preg_match('/(^|\|)molpay_secretkey="([^"]*)"/', $data->payment_params, $secret_key_match))
+			if (!empty($data->payment_params) && preg_match('/(^|\|)molpay_secretkey="([^"]*)"/', $data->payment_params, $secret_key_match)) {
 				$saved_secret_key = trim($secret_key_match[2]);
-			if ($saved_secret_key === '')
+			}
+
+			if ($saved_secret_key === '') {
 				JFactory::getApplication()->enqueueMessage(JText::_('VMPAYMENT_MOLPAY_SECRET_KEY_MISSING'), 'warning');
+			}
 		}
+
 		return $plugin_params_declared;
 	}
 
 	function plgVmSetOnTablePluginParamsPayment($name, $id, &$table) {
 		return $this->setOnTablePluginParams($name, $id, $table);
 	}
-
 }
+
 // No closing tag
