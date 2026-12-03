@@ -245,7 +245,7 @@ class plgVMPaymentMolpay extends vmPSPlugin
 		// Invalid signature: leave the order untouched (strict, constant-time compare)
 		if ( !JCrypt::timingSafeCompare($expected_signature, (string) $received_signature) )
 		{
-			$this->debugLog("Invalid skey for order " . $order_number, "plgVmOnPaymentResponseReceived", 'debug');
+			$this->debugLog("Invalid signature key for order " . $order_number, "plgVmOnPaymentResponseReceived", 'debug');
 			if ($virtuemart_paymentmethod_ids)
 				echo "<div style='color:red'>Invalid payment signature. Please contact the store.</div>";
 			return false;
