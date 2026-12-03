@@ -335,6 +335,9 @@ class plgVMPaymentMolpay extends vmPSPlugin {
 		$order_details = $modelOrder->getOrder($virtuemart_order_id);
 		$order_is_pending = !empty($order_details['details']['BT']) && $order_details['details']['BT']->order_status == $this->getPendingStatus($method);
 
+		// Status 00 updates the order only when it is pending or cancelled; other order statuses are left unchanged
+		$order_can_confirm = $order_is_pending || (!empty($order_details['details']['BT']) && $order_details['details']['BT']->order_status == $method->status_canceled);
+
 		// Acknowledge the verified return to Fiuu (IPN). Callbacks are acknowledged with CBTOKEN below.
 		if ($virtuemart_paymentmethod_ids && $nbcb != 1) {
 			$account_type_url = "https://pay.fiuu.com";
@@ -375,7 +378,18 @@ class plgVMPaymentMolpay extends vmPSPlugin {
 
 		//normal return
 		if ($virtuemart_paymentmethod_ids) {
-			if ($status == "00") {
+			if ($status == "00" && !$order_can_confirm) {
+				// Status 00, order not pending or cancelled: show the payment summary, order status unchanged
+				$this->debugLog("Order " . $order_number . " not pending, status 00 not applied again", "plgVmOnPaymentResponseReceived", 'debug');
+				if (!class_exists('VirtueMartCart')) {
+					require(JPATH_VM_SITE . DS . 'helpers' . DS . 'cart.php');
+				}
+
+				VirtueMartCart::getCart()->emptyCart();
+
+				$html = $this->getSuccessHtml($payment_name, $order_number, $currency, $amount);
+				return $html;
+			} else if ($status == "00") {
 				if (!class_exists('VirtueMartCart')) {
 					require(JPATH_VM_SITE . DS . 'helpers' . DS . 'cart.php');
 				}
@@ -478,7 +492,10 @@ class plgVMPaymentMolpay extends vmPSPlugin {
 		if ($nbcb && $nbcb == 1) {
 			echo "CBTOKEN:MPSTATOK";
 
-			if ($status == "00") {
+			if ($status == "00" && !$order_can_confirm) {
+				// Status 00, order not pending or cancelled: order status unchanged
+				$this->debugLog("Order " . $order_number . " not pending, status 00 not applied again", "plgVmOnPaymentResponseReceived", 'debug');
+			} else if ($status == "00") {
 				if (!class_exists('VirtueMartCart')) {
 					require(JPATH_VM_SITE . DS . 'helpers' . DS . 'cart.php');
 				}
