@@ -202,6 +202,11 @@ class plgVMPaymentMolpay extends vmPSPlugin {
 
 		$this->debugLog($payment_data, "plgVmOnPaymentResponseReceived", 'debug');
 
+		// No order number in the response: not handled by this plugin
+		if (!isset($payment_data['orderid']) || $payment_data['orderid'] === '') {
+			return null;
+		}
+
 		$order_number = $payment_data['orderid'];
 
 		$db = JFactory::getDBO();
@@ -226,14 +231,14 @@ class plgVMPaymentMolpay extends vmPSPlugin {
 		// Fall back to the Verify Key for older accounts that have no Secret Key set.
 		$signature_key = (isset($method->molpay_secretkey) && $method->molpay_secretkey !== '') ? $method->molpay_secretkey : $method->molpay_verifykey;
 		$nbcb = (isset($payment_data['nbcb']) ? $payment_data['nbcb'] : 0);
-		$tranID = $payment_data['tranID'];
-		$status = $payment_data['status'];
-		$domain = $payment_data['domain'];
-		$amount = $payment_data['amount'];
-		$currency = $payment_data['currency'];
-		$appcode = $payment_data['appcode'];
-		$paydate = $payment_data['paydate'];
-		$received_signature = $payment_data['skey']; // signature Fiuu sent
+		$tranID = (isset($payment_data['tranID']) ? $payment_data['tranID'] : '');
+		$status = (isset($payment_data['status']) ? $payment_data['status'] : '');
+		$domain = (isset($payment_data['domain']) ? $payment_data['domain'] : '');
+		$amount = (isset($payment_data['amount']) ? $payment_data['amount'] : '');
+		$currency = (isset($payment_data['currency']) ? $payment_data['currency'] : '');
+		$appcode = (isset($payment_data['appcode']) ? $payment_data['appcode'] : '');
+		$paydate = (isset($payment_data['paydate']) ? $payment_data['paydate'] : '');
+		$received_signature = (isset($payment_data['skey']) ? $payment_data['skey'] : ''); // signature Fiuu sent
 
 		// Recreate Fiuu's signature from the payment details and the signature key
 		$payment_details_hash = md5($tranID.$order_number.$status.$domain.$amount.$currency);
