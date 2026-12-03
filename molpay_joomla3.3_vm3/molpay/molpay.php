@@ -311,12 +311,7 @@ class plgVMPaymentMolpay extends vmPSPlugin {
 
 			$ipn_data = $_POST;
 			$ipn_data['treq'] = '1';
-			$ipn_pairs = array();
-			foreach ($ipn_data as $k => $v) {
-				$ipn_pairs[] = $k."=".$v;
-			}
-
-			$ipn_body = implode("&",$ipn_pairs);
+			$ipn_body = http_build_query($ipn_data);
 			$ipn_url = $account_type_url . "/MOLPay/API/chkstat/returnipn.php";
 			$ipn_request = curl_init();
 			curl_setopt($ipn_request, CURLOPT_POST, 1);
@@ -325,9 +320,23 @@ class plgVMPaymentMolpay extends vmPSPlugin {
 			curl_setopt($ipn_request, CURLOPT_HEADER, 1);
 			curl_setopt($ipn_request, CURLINFO_HEADER_OUT, TRUE);
 			curl_setopt($ipn_request, CURLOPT_RETURNTRANSFER, 1);
-			curl_setopt($ipn_request, CURLOPT_SSL_VERIFYPEER, FALSE);
-			curl_setopt($ipn_request, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1);
+			// Verify the server certificate with Joomla's CA bundle
+			curl_setopt($ipn_request, CURLOPT_SSL_VERIFYPEER, TRUE);
+			curl_setopt($ipn_request, CURLOPT_SSL_VERIFYHOST, 2);
+			foreach (array('/src/Http/Transport/cacert.pem', '/joomla/http/transport/cacert.pem') as $ca_bundle) {
+				if (is_file(JPATH_LIBRARIES . $ca_bundle)) {
+					curl_setopt($ipn_request, CURLOPT_CAINFO, JPATH_LIBRARIES . $ca_bundle);
+					break;
+				}
+			}
+
+			curl_setopt($ipn_request, CURLOPT_CONNECTTIMEOUT, 10);
+			curl_setopt($ipn_request, CURLOPT_TIMEOUT, 20);
 			$ipn_response = curl_exec($ipn_request);
+			if ($ipn_response === false) {
+				$this->debugLog("IPN for order " . $order_number . " failed: " . curl_error($ipn_request), "plgVmOnPaymentResponseReceived", 'debug');
+			}
+
 			curl_close($ipn_request);
 		}
 
