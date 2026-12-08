@@ -17,6 +17,7 @@ Upgrading to 3.0.3
 
 - After installing, open the payment method's Configuration tab and enter the **Secret Key** from the Fiuu merchant portal.
 - Without it, payment responses are checked with the Verify Key, which fails when the Secret Key differs from the Verify Key.
+- As a precaution, replace the **Verify Key** and **Secret Key** with new keys from Fiuu and enter both in the same Configuration tab.
 
 Notes
 -----
