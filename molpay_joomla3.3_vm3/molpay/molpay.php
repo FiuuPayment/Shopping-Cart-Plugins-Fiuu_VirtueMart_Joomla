@@ -336,7 +336,20 @@ class plgVMPaymentMolpay extends vmPSPlugin {
 		$order_is_pending = !empty($order_details['details']['BT']) && $order_details['details']['BT']->order_status == $this->getPendingStatus($method);
 
 		// Status 00 updates the order only when it is pending or cancelled; other order statuses are left unchanged
-		$order_can_confirm = $order_is_pending || (!empty($order_details['details']['BT']) && $order_details['details']['BT']->order_status == $method->status_canceled);
+		$order_is_canceled = !empty($order_details['details']['BT']) && $order_details['details']['BT']->order_status == $method->status_canceled;
+
+		// A cancelled order whose saved response is this same transaction, already paid, is not confirmed again
+		if ($order_is_canceled && $tranID !== '') {
+			$saved_response_query = 'SELECT ' . $this->_tablename . '.`molpay_response_transaction_id`, ' . $this->_tablename . '.`molpayresponse_raw` FROM ' . $this->_tablename. " WHERE  `virtuemart_order_id`= " . (int) $virtuemart_order_id;
+			$db->setQuery($saved_response_query);
+			$saved_response = $db->loadObject();
+			if ($saved_response && (string) $saved_response->molpay_response_transaction_id === (string) $tranID && in_array('status=00', explode('|', (string) $saved_response->molpayresponse_raw), true)) {
+				$this->debugLog("Order " . $order_number . " cancelled, status 00 for transaction " . $tranID . " already applied, not applied again", "plgVmOnPaymentResponseReceived", 'debug');
+				$order_is_canceled = false;
+			}
+		}
+
+		$order_can_confirm = $order_is_pending || $order_is_canceled;
 
 		// Acknowledge the verified return to Fiuu (IPN). Callbacks are acknowledged with CBTOKEN below.
 		if ($virtuemart_paymentmethod_ids && $nbcb != 1) {
