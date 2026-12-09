@@ -9,9 +9,15 @@ Fiuu Plugin for Joomla VirtueMart Shopping Cart developed by Fiuu R&D team.
 
 Supported version
 -----------------
-[Joomla 2.5.x and VirtueMart 2.6.x above](https://github.com/FiuuPayment/Shopping-Cart-Plugins-Fiuu_VirtueMart_Joomla/blob/master/distribution/molpay_joomla2.5_vm2.zip?raw=true)
+- Joomla 3.x with VirtueMart 3.x or 4.x
+- Plugin folder: `molpay_joomla3.3_vm3/molpay`
 
-[Joomla 3.3.x and VirtueMart 3.x.x above](https://github.com/FiuuPayment/Shopping-Cart-Plugins-Fiuu_VirtueMart_Joomla/blob/master/distribution/molpay_joomla3.3_vm3.zip?raw=true)
+Upgrading to 3.0.3
+------------------
+
+- After installing, open the payment method's Configuration tab and enter the **Secret Key** from the Fiuu merchant portal.
+- Without it, payment responses are checked with the Verify Key, which fails when the Secret Key differs from the Verify Key.
+- As a precaution, replace the **Verify Key** and **Secret Key** with new keys from Fiuu and enter both in the same Configuration tab.
 
 Notes
 -----
