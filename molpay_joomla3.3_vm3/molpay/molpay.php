@@ -218,7 +218,15 @@ class plgVMPaymentMolpay extends vmPSPlugin {
 	function plgVmOnPaymentResponseReceived(&$html) {
 		$payment_data = JRequest::get('post');
 
-		$this->debugLog($payment_data, "plgVmOnPaymentResponseReceived", 'debug');
+		// Log only the fields needed to trace the payment, not the full response
+		$logged_payment_data = array();
+		foreach (array('orderid', 'tranID', 'status', 'amount', 'currency', 'nbcb') as $logged_field) {
+			if (isset($payment_data[$logged_field])) {
+				$logged_payment_data[$logged_field] = $payment_data[$logged_field];
+			}
+		}
+
+		$this->debugLog($logged_payment_data, "plgVmOnPaymentResponseReceived", 'debug');
 
 		// No order number in the response: not handled by this plugin
 		if (!isset($payment_data['orderid']) || $payment_data['orderid'] === '') {
